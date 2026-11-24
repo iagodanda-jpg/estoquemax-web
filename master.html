@@ -3785,8 +3785,17 @@ async function salvarVenda(){
     if(entregaLigada){
       const syncPatch = { cliente, end_completo:endCompleto, itens:itensTxt };
       if(previsaoISO) syncPatch.data_entrega = previsaoISO;
+      // Observacoes (ex.: a COR): se a obs da venda mudou, a da entrega acompanha - desde que a entrega ainda tenha o texto antigo da venda
+      // (ou esteja vazia). Se a entrega tem texto proprio ("entregar apos 13h"...), ela e mantida e o usuario e avisado.
+      let obsDivergente=false;
+      const obsVendaNova=String(obj.obs||'').trim(), obsVendaAntiga=String(vendaAnterior?.obs||'').trim();
+      if(vendaAnterior && obsVendaNova!==obsVendaAntiga){
+        const obsEntrega=String(entregaLigada.obs||'').trim();
+        if(!obsEntrega || obsEntrega===obsVendaAntiga) syncPatch.obs=obj.obs; else obsDivergente=true;
+      }
       const {error:errSync} = await sb.from('entregas').update(syncPatch).eq('id',entregaLigada.id);
-      if(!errSync) entregas = entregas.map(e=>e.id===entregaLigada.id?{...e,cliente,end:endCompleto,itens:itensTxt,dataISO:previsaoISO||e.dataISO,data:previsaoISO?fmtDataBR(previsaoISO):e.data}:e);
+      if(!errSync) entregas = entregas.map(e=>e.id===entregaLigada.id?{...e,cliente,end:endCompleto,itens:itensTxt,dataISO:previsaoISO||e.dataISO,data:previsaoISO?fmtDataBR(previsaoISO):e.data,...(syncPatch.obs!==undefined?{obs:syncPatch.obs}:{})}:e);
+      if(!errSync && obsDivergente) alert('A observação da VENDA mudou, mas a entrega #'+entregaLigada.id+' tem uma observação própria ("'+entregaLigada.obs+'"), por isso ela foi mantida.\n\nConfira em Entregas (aviso laranja na coluna Obs.) se a cor ou outra informação precisa ser atualizada lá também.');
     } else if(previsaoISO){
       // venda nova OU venda antiga que ainda nao tinha entrega e ganhou uma data agora: cria a entrega
       const entObj={ cliente, end:endCompleto, itens:itensTxt, entregadorId:null, dataISO:previsaoISO, periodo:'Manhã', status:'agendado', obs:obj.obs, vendaId };
@@ -3967,12 +3976,27 @@ function trEntrega(e){
     <td style="font-size:12px;color:var(--sub)">${posv?badge('🔧 Pós-venda'+(e.etapa==='retirada'?' · Retirada':e.etapa==='devolucao'?' · Devolução':e.etapa==='entrega'?' · Entrega':''),'badge-azul'):(e.vendaId?'#'+e.vendaId:'—')}</td>
     <td><select onchange="mudarStatusEntrega(${e.id},this.value)" style="border:1.5px solid var(--borda);border-radius:6px;padding:4px 8px;font-size:12px;background:#fff">
         ${Object.entries(LBL_STATUS_ENTREGA).map(([k,v])=>`<option value="${k}"${e.status===k?' selected':''}>${v}</option>`).join('')}</select></td>
-    <td style="font-size:12px;color:var(--sub)">${e.obs||'—'}</td>
+    <td style="font-size:12px;color:var(--sub)">${e.obs||'—'}${(()=>{
+        if(!vendaLig || !['agendado','em_rota','reagendado'].includes(e.status)) return '';
+        const n=x=>String(x||'').toLowerCase().replace(/\s+/g,' ').trim();
+        if(n(vendaLig.obs)===n(e.obs)) return '';
+        return `<div style="margin-top:4px;padding:4px 6px;border-radius:6px;background:#FFFBEB;border:1px solid #F59E0B;color:#92400E;font-size:11px">⚠ Obs. da venda: <b>${vendaLig.obs||'(vazia)'}</b> <a href="#" onclick="event.preventDefault();salvarObsDaVenda(${e.id})" style="color:#1E4D8C;font-weight:700;white-space:nowrap">usar a da venda</a></div>`;
+      })()}</td>
     <td><div style="display:flex;gap:4px">
         <button class="btn btn-sm btn-ghost" onclick="editarEntrega(${e.id})">Editar</button>
         <button class="btn btn-sm" style="background:none;border:1.5px solid var(--borda)" onclick="excluirEntrega(${e.id})">Excluir</button>
         <button class="btn btn-sm" style="background:#1A2540;color:#fff" onclick="imprimirEntrega(${e.id})" title="Imprimir">Imprimir</button>
     </div></td></tr>`;
+}
+// Copia a observacao da venda para a entrega (usado no aviso laranja da coluna Obs.)
+async function salvarObsDaVenda(id){
+  const e=entregas.find(x=>x.id===id); const v=e&&e.vendaId?vendas.find(x=>x.id==e.vendaId):null;
+  if(!e||!v) return;
+  if(!confirm('Trocar a observação desta entrega pela observação da venda?\n\nEntrega (atual): "'+(e.obs||'(vazia)')+'"\nVenda: "'+(v.obs||'(vazia)')+'"')) return;
+  const {error}=await sb.from('entregas').update({obs:v.obs||''}).eq('id',id);
+  if(error){ alert('Erro: '+error.message); return; }
+  entregas=entregas.map(x=>x.id===id?{...x,obs:v.obs||''}:x);
+  renderEntregas(); renderCalendario();
 }
 function renderEntregas(){
   renderMetricasEntregas();
