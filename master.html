@@ -3387,12 +3387,16 @@ function onPgtoChange(){
 function popularParcelasMaquininha(pgto, bandeira, selParc){
   const isDebito = pgto==='Cartão Débito';
   const isPix    = pgto==='Pix Maquininha';
+  if(pgto==='Link de Pagamento') return; // a lista do link ja vem pronta
   if(isPix || isDebito){ selParc.innerHTML = '<option value="1">À vista</option>'; selParc.disabled = true; }
   else {
-    selParc.disabled = false;
-    const t = TAXAS_STONE[bandeira];
-    if(!t){ selParc.innerHTML='<option value="">Selecione bandeira</option>'; return; }
-    selParc.innerHTML = '<option value="">Parcelas</option>' + Object.entries(t.credito).map(([n,taxa])=>`<option value="${n}">${n===1?'1x (à vista)':n+'x'} — ${taxa.toFixed(2).replace('.',',')}%</option>`).join('');
+    selParc.disabled=false;
+    const t=TAXAS_STONE[bandeira];
+    // sem bandeira escolhida ainda: mostra de 1x a 12x sem o percentual (a quantidade pode ser registrada mesmo assim)
+    const atual=selParc.options.length>2 ? selParc.value : '';
+    const nums=(t&&t.credito) ? Object.keys(t.credito) : Array.from({length:12},(_,i)=>String(i+1));
+    selParc.innerHTML='<option value="">Parcelas</option>'+nums.map(n=>`<option value="${n}">${n==='1'?'1x (à vista)':n+'x'}${(t&&t.credito)?' — '+t.credito[n].toFixed(2).replace('.',',')+'%':''}</option>`).join('');
+    if(atual && nums.includes(atual)) selParc.value=atual;
   }
 }
 function calcTaxaMaquininha(){
@@ -3622,6 +3626,7 @@ function editarVenda(id){
   document.getElementById('v-pgto').value=v.pgto;
   onPgtoChange();
   if(v.bandeira) document.getElementById('v-bandeira').value=v.bandeira;
+  if(['Cartão Crédito','Parcelado'].includes(v.pgto)) popularParcelasMaquininha(v.pgto, v.bandeira||'', document.getElementById('v-parcelas'));
   if(v.parcelas) document.getElementById('v-parcelas').value=v.parcelas;
   document.getElementById('v-status').value=v.status;
   document.getElementById('v-pgto-recebido').value=v.pgtoRecebido||'nao';
@@ -3641,6 +3646,7 @@ function editarVenda(id){
   if(temPgto2){
     onPgto2Change();
     if(v.bandeira2) document.getElementById('v-bandeira2').value=v.bandeira2;
+    if(['Cartão Crédito','Parcelado'].includes(v.pgto2)) popularParcelasMaquininha(v.pgto2, v.bandeira2||'', document.getElementById('v-parcelas2'));
     if(v.parcelas2) document.getElementById('v-parcelas2').value=v.parcelas2;
   }
   verificarAutoEntrega(); renderItensVenda();
