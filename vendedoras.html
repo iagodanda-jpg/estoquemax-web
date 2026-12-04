@@ -97,6 +97,7 @@
   <main>
     <!-- INÍCIO -->
     <div id="ab-i" class="ab at">
+      <div id="ped-box"></div>
       <div id="meta-box"></div>
       <div id="camp-box"></div>
       <div class="fi" style="margin-bottom:10px"><label>Comissão do mês</label><select id="com-mes" onchange="cD()"></select></div>
@@ -563,6 +564,7 @@ function infoEntregaV(v, m){
   if(l[0] && l[0].data_entrega && l[0].data_entrega<=hojeISO()) return {data:String(l[0].data_entrega).slice(0,10), presumida:true};
   return {data:'', presumida:false};
 }
+function dataVendaBR(v){ return v.data_venda ? new Date(String(v.data_venda).slice(0,10)+'T12:00:00').toLocaleDateString('pt-BR') : new Date(v.criado_em).toLocaleDateString('pt-BR'); }
 async function cD(){
   if(!pid) return;
   const {data:vs}=await sb.from('vendas').select('*').eq('perfil_vendedora_id',pid).order('criado_em',{ascending:false});
@@ -586,6 +588,7 @@ async function cD(){
   const aguardando=ativas.filter(v=>v.status!=='entregue');
   renderMeta(ativas);
   renderCampanhasVend().catch(()=>{});
+  carregarPedidos().then(renderPedBox).catch(()=>{});
   const selMes=document.getElementById('com-mes');
   if(!selMes.options.length){
     const hoje=new Date();
@@ -608,17 +611,164 @@ async function cD(){
     {l:'Aguardando Entrega',v:aguardando.length,s:'ainda não entregues',c:'#B45309'},
     {l:'Comissão do Mês',v:fR(comissaoValor),s:vcomissao+'% sobre '+fR(recebido)+' em vendas entregues e pagas no mês selecionado',c:'#1E4D8C'}
   ].map(k=>`<div style="background:#fff;border-radius:12px;border:1.5px solid var(--borda);padding:14px;border-left:4px solid ${k.c}"><div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">${k.l}</div><div style="font-size:20px;font-weight:800">${k.v}</div><div style="font-size:11px;color:var(--sub);margin-top:3px">${k.s}</div></div>`).join('');
-  document.getElementById('uv').innerHTML=l.slice(0,5).map(v=>`<div class="vi"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><div><b>${v.cliente}</b><div style="font-size:11px;color:var(--sub)">${new Date(v.data_venda||v.criado_em).toLocaleDateString('pt-BR')}</div></div><b style="color:var(--verde)">${fR(v.total)}</b></div><span class="badge" style="background:${CL[v.status]||'#DBEAFE'}">${LB[v.status]||v.status}</span></div>`).join('')||'<div style="text-align:center;color:var(--sub);padding:20px">Nenhuma venda</div>';
+  document.getElementById('uv').innerHTML=l.slice(0,5).map(v=>`<div class="vi"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><div><b>${v.cliente}</b><div style="font-size:11px;color:var(--sub)">${dataVendaBR(v)}</div></div><b style="color:var(--verde)">${fR(v.total)}</b></div><span class="badge" style="background:${CL[v.status]||'#DBEAFE'}">${LB[v.status]||v.status}</span></div>`).join('')||'<div style="text-align:center;color:var(--sub);padding:20px">Nenhuma venda</div>';
 }
 async function cMV(){
   const {data:vs}=await sb.from('vendas').select('*').eq('perfil_vendedora_id',pid).order('criado_em',{ascending:false});
   vendasCache=vs||[];
-  document.getElementById('lv').innerHTML=(vs||[]).map(v=>`<div class="vi"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><div><b>${v.cliente}</b><div style="font-size:11px;color:var(--sub)">${new Date(v.data_venda||v.criado_em).toLocaleDateString('pt-BR')} - ${v.pgto||''}</div></div><b style="color:var(--verde)">${fR(v.total)}</b></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="badge" style="background:${CL[v.status]||'#DBEAFE'}">${LB[v.status]||v.status}</span><button onclick="baixarPedido(${v.id})" style="background:#EFF6FF;border:1px solid #BFDBFE;color:#1E4D8C;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer">📄 Gerar Pedido</button></div></div>`).join('')||'<div style="text-align:center;color:var(--sub);padding:30px">Nenhuma venda</div>';
+  await carregarPedidos();
+  document.getElementById('lv').innerHTML=(vs||[]).map(v=>`<div class="vi"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><div><b>${v.cliente}</b><div style="font-size:11px;color:var(--sub)">${dataVendaBR(v)} - ${v.pgto||''}</div></div><b style="color:var(--verde)">${fR(v.total)}</b></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="badge" style="background:${CL[v.status]||'#DBEAFE'}">${LB[v.status]||v.status}</span><button onclick="baixarPedido(${v.id})" style="background:#EFF6FF;border:1px solid #BFDBFE;color:#1E4D8C;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer">📄 Gerar Pedido</button></div>${acoesVenda(v)}</div>`).join('')||'<div style="text-align:center;color:var(--sub);padding:30px">Nenhuma venda</div>';
 }
 async function baixarPedido(id){
   const v=vendasCache.find(x=>x.id===id);
   if(!v) return alert('Venda não encontrada.');
   await gerarPedidoPDF(v, v.itens||[]);
+}
+
+// ─── PEDIDOS AO ADMINISTRADOR (cancelar / alterar venda) ─────────────────────
+// A vendedora so PEDE; a venda so muda depois que o Master autorizar.
+let pedidosCache=[], pedVenda=null, pedTipo='', pedItens=[];
+const NOME_PED={ cancelamento:'Cancelamento', alteracao:'Alteração' };
+function escV(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+async function carregarPedidos(){
+  const {data,error}=await sb.from('solicitacoes_venda').select('*').eq('perfil_id',pid).order('criado_em',{ascending:false});
+  if(!error) pedidosCache=data||[];
+}
+function situacaoPedidoHTML(p){
+  const nome=NOME_PED[p.tipo]||p.tipo, quando=p.decidido_em?' em '+new Date(p.decidido_em).toLocaleDateString('pt-BR'):'';
+  const caixa=(bg,cor,txt)=>`<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:${bg};color:${cor};font-size:12px;font-weight:700">${txt}</div>`;
+  if(p.status==='pendente') return caixa('#FEF9C3','#92400E',`⏳ ${nome} aguardando autorização do administrador<div style="font-weight:500;margin-top:3px">Motivo: ${escV(p.motivo)}</div><button onclick="desistirPedido(${p.id})" style="margin-top:6px;background:#fff;border:1px solid #D97706;color:#92400E;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer">Desistir do pedido</button>`);
+  if(p.status==='aprovada') return caixa('#DCFCE7','#166534',`✔ ${nome} ${p.tipo==='alteracao'?'aprovada':'aprovado'}${quando}`);
+  return caixa('#FEE2E2','#B91C1C',`✖ ${nome} ${p.tipo==='alteracao'?'recusada':'recusado'}${quando}${p.resposta?'<div style="font-weight:500;margin-top:3px">Resposta: '+escV(p.resposta)+'</div>':''}`);
+}
+function acoesVenda(v){
+  const p=pedidosCache.find(x=>x.venda_id===v.id); // o mais recente
+  let h=p?situacaoPedidoHTML(p):'';
+  if(v.status!=='cancelado' && !(p&&p.status==='pendente')){
+    h+=`<div style="display:flex;gap:8px;margin-top:8px">
+      <button onclick="abrirPedido(${v.id},'alteracao')" style="flex:1;background:#fff;border:1.5px solid var(--azul);color:var(--azul);border-radius:8px;padding:7px;font-size:12px;font-weight:700;cursor:pointer">✏️ Alterar venda</button>
+      <button onclick="abrirPedido(${v.id},'cancelamento')" style="flex:1;background:#fff;border:1.5px solid var(--vm);color:var(--vm);border-radius:8px;padding:7px;font-size:12px;font-weight:700;cursor:pointer">✖ Cancelar venda</button>
+    </div>`;
+  }
+  return h;
+}
+function renderPedBox(){
+  const box=document.getElementById('ped-box'); if(!box) return;
+  const limite=Date.now()-7*864e5;
+  const lista=pedidosCache.filter(p=>p.status==='pendente' || (p.decidido_em && new Date(p.decidido_em).getTime()>=limite)).slice(0,6);
+  if(!lista.length){ box.innerHTML=''; return; }
+  box.innerHTML=`<div class="ca" style="margin-bottom:14px"><b style="display:block;margin-bottom:8px">📨 Meus pedidos de cancelamento/alteração</b>${lista.map(p=>{
+    const st=p.status==='pendente'?['⏳ aguardando','#92400E']:p.status==='aprovada'?['✔ autorizado','#166534']:['✖ recusado','#B91C1C'];
+    return `<div onclick="ir('mv')" style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:6px 0;border-top:1px solid var(--borda);cursor:pointer"><span>${NOME_PED[p.tipo]} · venda #${p.venda_id}${p.status==='recusada'&&p.resposta?'<div style="color:var(--sub);font-size:11.5px">'+escV(p.resposta)+'</div>':''}</span><b style="color:${st[1]};white-space:nowrap">${st[0]}</b></div>`;
+  }).join('')}</div>`;
+}
+async function desistirPedido(id){
+  if(!confirm('Desistir deste pedido?')) return;
+  const {data,error}=await sb.from('solicitacoes_venda').delete().eq('id',id).select('id');
+  if(error||!data||!data.length) alert('Não consegui desistir do pedido (talvez o administrador já tenha decidido).');
+  await cMV();
+}
+function abrirPedido(vendaId, tipo){
+  const v=vendasCache.find(x=>x.id===vendaId); if(!v) return;
+  pedVenda=v; pedTipo=tipo;
+  pedItens=(v.itens||[]).map(i=>({id:i.id,cor:i.cor||'',qtd:Number(i.qtd)||1,preco:Number(i.preco)||0,nome:i.nome,orig:{id:i.id,cor:i.cor||'',preco:Number(i.preco)||0,nome:i.nome}}));
+  const alt=tipo==='alteracao';
+  document.getElementById('ped-titulo').textContent=(alt?'Alterar venda #':'Cancelar venda #')+v.id;
+  document.getElementById('ped-corpo').innerHTML=`
+    <div style="font-size:13px;margin-bottom:10px"><b>${escV(v.cliente)}</b> · ${fR(v.total)}${!alt?'<div style="color:var(--sub);font-size:12px;margin-top:4px">'+(v.itens||[]).map(i=>i.qtd+'x '+escV(i.nome)).join('<br>')+'</div>':''}</div>
+    ${alt?`<div style="font-size:11px;font-weight:700;color:var(--sub);text-transform:uppercase;margin-bottom:6px">Produtos</div><div id="ped-itens"></div>
+      <button onclick="addItemPed()" class="bt bg" style="padding:9px;font-size:13px">+ Adicionar produto</button>
+      <div class="fi"><label>Observações da venda (cor, detalhes...)</label><textarea id="ped-obs" rows="3" style="border:1.5px solid var(--borda);border-radius:10px;padding:10px;font-size:14px;font-family:inherit">${escV(v.obs||'')}</textarea></div>
+      <div id="ped-total" style="background:var(--fundo);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13.5px"></div>`:''}
+    <div class="fi"><label>Motivo ${alt?'da alteração':'do cancelamento'} (obrigatório)</label><textarea id="ped-motivo" rows="3" placeholder="Explique o motivo para o administrador" style="border:1.5px solid #F59E0B;border-radius:10px;padding:10px;font-size:14px;font-family:inherit"></textarea></div>
+    <div style="font-size:12px;color:var(--sub);margin-bottom:10px">A venda <b>só muda depois que o administrador autorizar</b>.</div>
+    <button id="ped-enviar" class="bt ${alt?'bp':''}" style="${alt?'':'background:var(--vm);color:#fff'}" onclick="enviarPedido()">Enviar para autorização</button>
+    <button class="bt bg" style="margin-bottom:0" onclick="fecharPedido()">Voltar</button>`;
+  if(alt) renderPedItens();
+  document.getElementById('ped-modal').style.display='block';
+}
+function fecharPedido(){ document.getElementById('ped-modal').style.display='none'; }
+function nomeBasePed(i){ const p=prods.find(x=>x.id==i.id); return p?p.nome:String(i.nome||'').split(' — ')[0]; }
+function nomeFinalPed(i){
+  if(i.orig && i.id==i.orig.id && (i.cor||'')===(i.orig.cor||'')) return i.orig.nome; // item nao mudou: mantem o nome original
+  return i.cor ? nomeBasePed(i)+' — '+i.cor : nomeBasePed(i);
+}
+function precoMinPed(i){
+  const p=prods.find(x=>x.id==i.id); const cat=p?Number(p.preco):0;
+  if(i.orig && i.id==i.orig.id) return Math.min(i.orig.preco, cat||i.orig.preco);
+  return cat;
+}
+function renderPedItens(){
+  const el=document.getElementById('ped-itens'); if(!el) return;
+  el.innerHTML=pedItens.map((i,idx)=>{
+    const cs=coresP(prods.find(x=>x.id==i.id));
+    return `<div style="border:1.5px solid var(--borda);border-radius:10px;padding:10px;margin-bottom:8px">
+      <div style="position:relative">
+        <input id="ped-prod-${idx}" value="${i.id?escV(nomeBasePed(i)):''}" placeholder="Buscar produto..." autocomplete="off" oninput="buscarProdPed(${idx},this.value)" onfocus="this.select();buscarProdPed(${idx},'')" onblur="fecharProdPed(${idx})" style="border:1.5px solid var(--borda);border-radius:8px;padding:10px;font-size:14px;width:100%">
+        <div id="ped-sug-${idx}" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1.5px solid var(--borda);border-radius:8px;max-height:200px;overflow-y:auto;z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.15)"></div>
+      </div>
+      ${cs.length?`<select onchange="corPed(${idx},this.value)" style="margin-top:6px;border:1.5px solid ${i.cor?'var(--borda)':'#F59E0B'};border-radius:8px;padding:9px;font-size:13.5px;width:100%"><option value="">Escolha a cor...</option>${cs.map(c=>`<option value="${escV(c.nome)}"${i.cor===c.nome?' selected':''}>${escV(c.nome)} — ${Number(c.qtd)>0?c.qtd+' em estoque':'sem estoque'}</option>`).join('')}</select>`:''}
+      <div style="display:grid;grid-template-columns:1fr 1.4fr 40px;gap:8px;margin-top:6px;align-items:end">
+        <label style="font-size:11px;color:var(--sub)">Qtd<input type="number" min="1" value="${i.qtd}" onchange="qtdPed(${idx},this.value)" style="width:100%;border:1.5px solid var(--borda);border-radius:8px;padding:8px;font-size:14px"></label>
+        <label style="font-size:11px;color:var(--sub)">Preço unit.<input type="number" step="0.01" value="${i.preco}" onchange="precoPed(${idx},this.value)" style="width:100%;border:1.5px solid var(--borda);border-radius:8px;padding:8px;font-size:14px"></label>
+        <button onclick="removerItemPed(${idx})" title="Tirar produto" style="background:#FEE2E2;border:none;border-radius:8px;color:var(--vm);height:38px;cursor:pointer">x</button>
+      </div></div>`;
+  }).join('')||'<div style="font-size:12.5px;color:var(--sub);margin-bottom:8px">Nenhum produto. Adicione pelo menos um.</div>';
+  totalPed();
+}
+function totalPed(){
+  const el=document.getElementById('ped-total'); if(!el||!pedVenda) return;
+  const subtotal=pedItens.filter(i=>i.id).reduce((a,i)=>a+i.qtd*i.preco,0);
+  const desc=pedVenda.desconto_modo==='%'?subtotal*(Number(pedVenda.desconto_raw||0)/100):Math.min(Number(pedVenda.desconto||0),subtotal);
+  el.innerHTML=`Total atual: <b>${fR(pedVenda.total)}</b> · Total com a alteração: <b style="color:var(--verde)">${fR(Math.max(0,subtotal-desc))}</b>${desc>0?'<div style="font-size:11.5px;color:var(--sub)">já com o desconto de '+fR(desc)+'</div>':''}`;
+}
+function buscarProdPed(idx, termo){
+  const box=document.getElementById('ped-sug-'+idx); if(!box) return;
+  const t=(termo||'').toLowerCase().trim();
+  const m=(t?prods.filter(p=>p.nome.toLowerCase().includes(t)):prods).slice(0,40);
+  box.innerHTML=m.length?m.map(p=>`<div onmousedown="event.preventDefault()" onclick="produtoPed(${idx},${p.id})" style="padding:9px 12px;font-size:13px;border-bottom:1px solid #F0F4F8;cursor:pointer">${escV(p.nome)} <span style="color:var(--sub)">— ${fR(p.preco)} · ${Number(p.qtd)||0} em estoque</span></div>`).join(''):'<div style="padding:9px 12px;font-size:13px;color:var(--sub)">Nenhum produto encontrado</div>';
+  box.style.display='block';
+}
+function fecharProdPed(idx){ setTimeout(()=>{ const b=document.getElementById('ped-sug-'+idx); if(b) b.style.display='none'; const inp=document.getElementById('ped-prod-'+idx); if(inp&&pedItens[idx]) inp.value=pedItens[idx].id?nomeBasePed(pedItens[idx]):''; },150); }
+function produtoPed(idx, prodId){
+  const p=prods.find(x=>x.id==prodId); const i=pedItens[idx]; if(!p||!i) return;
+  if(i.orig && p.id==i.orig.id) pedItens[idx]={...i,id:i.orig.id,cor:i.orig.cor,preco:i.orig.preco,nome:i.orig.nome};
+  else { const cs=coresP(p); pedItens[idx]={...i,id:p.id,cor:cs.length===1?cs[0].nome:'',preco:Number(p.preco),nome:p.nome}; }
+  renderPedItens();
+}
+function corPed(idx,cor){ pedItens[idx].cor=cor||''; renderPedItens(); }
+function qtdPed(idx,v){ pedItens[idx].qtd=Math.max(1,Math.floor(Number(v)||1)); renderPedItens(); }
+function precoPed(idx,v){
+  const i=pedItens[idx], min=precoMinPed(i); let val=Number(v)||0;
+  if(val<min){ alert('O preço não pode ficar abaixo de '+fR(min)+'.'); val=min; }
+  i.preco=val; renderPedItens();
+}
+function addItemPed(){ pedItens.push({id:'',cor:'',qtd:1,preco:0,nome:''}); renderPedItens(); }
+function removerItemPed(idx){ pedItens.splice(idx,1); renderPedItens(); }
+async function enviarPedido(){
+  const v=pedVenda; if(!v) return;
+  const motivo=document.getElementById('ped-motivo').value.trim();
+  if(motivo.length<3) return alert('Informe o motivo para o administrador.');
+  const dados={ antes:{ itens:v.itens||[], obs:v.obs||'', total:v.total } };
+  if(pedTipo==='alteracao'){
+    const its=pedItens.filter(i=>i.id);
+    if(!its.length) return alert('A venda precisa ter pelo menos um produto. Para desistir da venda toda, use "Cancelar venda".');
+    const semCor=its.find(i=>coresP(prods.find(x=>x.id==i.id)).length && !i.cor && !(i.orig && i.id==i.orig.id && !i.orig.cor));
+    if(semCor) return alert('Escolha a cor do produto "'+nomeBasePed(semCor)+'".');
+    const obs=document.getElementById('ped-obs').value.trim();
+    dados.depois={ itens:its.map(i=>({id:i.id,nome:nomeFinalPed(i),qtd:i.qtd,preco:i.preco,...(i.cor?{cor:i.cor}:{})})), obs };
+    const ass=l=>JSON.stringify((l||[]).map(i=>[String(i.id),i.cor||'',Number(i.qtd),Number(i.preco)]));
+    if(ass(v.itens)===ass(dados.depois.itens) && String(v.obs||'').trim()===obs) return alert('Você não mudou nada na venda.');
+  }
+  const btn=document.getElementById('ped-enviar'); btn.disabled=true; btn.textContent='Enviando...';
+  const {error}=await sb.from('solicitacoes_venda').insert({ venda_id:v.id, tipo:pedTipo, motivo, dados, status:'pendente', perfil_id:pid, vendedora_id:vid||null, vendedora_nome:vnome||null });
+  if(error){
+    btn.disabled=false; btn.textContent='Enviar para autorização';
+    return alert(/duplicate|unique/i.test(error.message)?'Já existe um pedido aguardando autorização para esta venda.':'Erro ao enviar o pedido: '+error.message);
+  }
+  fecharPedido();
+  alert('Pedido enviado! A venda só muda depois que o administrador autorizar.');
+  await cMV();
 }
 
 // ─── ITENS DE VENDA ────────────────────────────────────────────────────────────
@@ -1283,5 +1433,11 @@ async function gerarPosVendaPDF(pv){
   document.getElementById('pw').addEventListener('keydown', e=>{ if(e.key==='Enter') login(); });
 })();
 </script>
+<div id="ped-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:600;overflow-y:auto;padding:16px">
+  <div style="background:#fff;border-radius:16px;max-width:520px;margin:0 auto;padding:18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b id="ped-titulo" style="font-size:16px"></b><button onclick="fecharPedido()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--sub)">&times;</button></div>
+    <div id="ped-corpo"></div>
+  </div>
+</div>
 </body>
 </html>

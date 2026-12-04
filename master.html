@@ -297,6 +297,10 @@
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
       Vendas
     </button>
+    <button onclick="irAba('autorizacoes')">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+      Autorizações <span id="badge-autoriz" style="display:none;margin-left:6px;min-width:18px;text-align:center;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:800;color:#fff;background:#DC2626"></span>
+    </button>
     <button onclick="irAba('entregas')">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
       Entregas
@@ -376,6 +380,7 @@
 
 <div id="app-wrap">
 <main>
+  <div id="aviso-autoriz" style="display:none;align-items:center;gap:10px;background:#EFF6FF;border:2px solid #2E6BC4;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:13px;flex-wrap:wrap"></div>
   <div id="aviso-posvenda" style="display:none;align-items:center;gap:10px;background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:13px;flex-wrap:wrap"></div>
 
   <!-- DASHBOARD -->
@@ -595,6 +600,17 @@
     </div>
   </div>
 
+  <!-- AUTORIZAÇÕES -->
+  <div id="aba-autorizacoes" class="aba">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <div style="color:var(--sub);font-size:13px">Pedidos das vendedoras para <b>cancelar</b> ou <b>alterar</b> uma venda. Nada muda até você aprovar.</div>
+      <button class="btn btn-ghost" onclick="buscarSolicitacoes(true)">Atualizar</button>
+    </div>
+    <div id="autoriz-pendentes"></div>
+    <div style="font-weight:800;font-size:14px;margin:20px 0 10px">Histórico de pedidos decididos</div>
+    <div id="autoriz-historico"></div>
+  </div>
+
   <!-- ENTREGAS -->
   <div id="aba-entregas" class="aba">
     <div class="toolbar">
@@ -808,7 +824,7 @@
         <button class="btn" style="background:#0E9AA7;color:#fff" onclick="exportarPDF('estoque')">Exportar PDF</button>
       </div>
       <div class="card" style="border-left:5px solid var(--azul)">
-        <div style="margin-bottom:12px;color:var(--azul)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l74a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></div>
+        <div style="margin-bottom:12px;color:var(--azul)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></div>
         <div style="font-weight:700;font-size:15px;margin-bottom:4px">Produtos Fabricados</div>
         <div style="color:var(--sub);font-size:13px;margin-bottom:16px">Posição atual do estoque de fabricados.</div>
         <button class="btn btn-primary" onclick="exportarPDF('fabricado')">Exportar PDF</button>
@@ -1651,7 +1667,7 @@ async function carregarTudo(){
 }
 
 // ─── SIDEBAR / NAVEGAÇÃO ──────────────────────────────────────────────────────
-const NOMES_ABAS = { dashboard:'Dashboard', dashvendas:'Dashboard de Vendas', vendas:'Vendas', entregas:'Entregas', posvenda:'Pós-venda', funcionarios:'Funcionários', campanhas:'Campanhas', produtos:'Produtos', materias:'Matérias-Primas', fornecedores:'Fornecedores', alertas:'Alertas', exportar:'Exportar PDF', backup:'Backup' };
+const NOMES_ABAS = { autorizacoes:'Autorizações', dashboard:'Dashboard', dashvendas:'Dashboard de Vendas', vendas:'Vendas', entregas:'Entregas', posvenda:'Pós-venda', funcionarios:'Funcionários', campanhas:'Campanhas', produtos:'Produtos', materias:'Matérias-Primas', fornecedores:'Fornecedores', alertas:'Alertas', exportar:'Exportar PDF', backup:'Backup' };
 function abrirSidebar(){ document.getElementById('sidebar').classList.add('open'); document.getElementById('sidebar-overlay').classList.add('show'); }
 function fecharSidebar(){ document.getElementById('sidebar').classList.remove('open'); document.getElementById('sidebar-overlay').classList.remove('show'); }
 function irAba(id){
@@ -1664,6 +1680,7 @@ function irAba(id){
   const tt=document.getElementById('topbar-titulo'); if(tt) tt.textContent=NOMES_ABAS[id]||id;
   if(id==='vendas') renderVendas();
   if(id==='dashvendas') renderDashVendas();
+  if(id==='autorizacoes'){ renderAutorizacoes(); buscarSolicitacoes(); }
   if(id==='entregas'){ renderEntregas(); renderCalendario(); }
   if(id==='produtos') renderProd();
   if(id==='materias') renderMP();
@@ -5227,6 +5244,178 @@ async function login(){
   await iniciarApp();
 }
 
+// ─── AUTORIZAÇÕES (pedidos das vendedoras para cancelar/alterar venda) ───────
+let solicitacoes = [];
+let decidindoSolicitacao = false;
+function escH(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const NOME_TIPO_PEDIDO = { cancelamento:'Cancelamento', alteracao:'Alteração' };
+// atualiza venda, entregas dela e produtos com o que esta no banco (a vendedora pode ter criado/mudado coisas depois que o Master abriu)
+async function recarregarVendaDoBanco(id){
+  const {data,error}=await sb.from('vendas').select('*').eq('id',id).maybeSingle();
+  if(error||!data) return null;
+  const v=vendaFromRow(data);
+  vendas = vendas.some(x=>x.id===id) ? vendas.map(x=>x.id===id?v:x) : [v,...vendas];
+  const en=await sb.from('entregas').select('*').eq('venda_id',id);
+  if(!en.error && en.data){ entregas = entregas.filter(e=>e.vendaId!=id).concat(en.data.map(entregaFromRow)); }
+  const pr=await sb.from('produtos').select('*').order('nome');
+  if(!pr.error && pr.data) produtos = pr.data.map(normalizeProd);
+  return v;
+}
+async function buscarSolicitacoes(avisar){
+  if(modoConsulta) return;
+  const {data,error}=await sb.from('solicitacoes_venda').select('*').order('criado_em',{ascending:false});
+  if(error){ if(avisar) alert('Erro ao buscar pedidos: '+error.message); return; }
+  solicitacoes=data||[];
+  // traz do banco as vendas dos pedidos pendentes que ainda nao estao na tela
+  for(const s of solicitacoes.filter(x=>x.status==='pendente' && !vendas.some(v=>v.id===x.venda_id))) await recarregarVendaDoBanco(s.venda_id);
+  atualizarAvisosAutorizacao();
+  if(document.getElementById('aba-autorizacoes').classList.contains('ativo')) renderAutorizacoes();
+}
+let vigiaSolicitacoes=null;
+function iniciarVigiaSolicitacoes(){
+  if(vigiaSolicitacoes) return;
+  vigiaSolicitacoes=setInterval(()=>{ if(!decidindoSolicitacao) buscarSolicitacoes(); }, 60000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden && !decidindoSolicitacao) buscarSolicitacoes(); });
+}
+function atualizarAvisosAutorizacao(){
+  const pend=solicitacoes.filter(s=>s.status==='pendente');
+  const badge=document.getElementById('badge-autoriz');
+  if(badge){ badge.style.display=pend.length?'inline-block':'none'; badge.textContent=pend.length; }
+  document.title=(pend.length?'('+pend.length+') ':'')+'EstoqueMax Master – Controle de Estofados';
+  const el=document.getElementById('aviso-autoriz'); if(!el) return;
+  if(!pend.length || modoConsulta){ el.style.display='none'; return; }
+  const nC=pend.filter(s=>s.tipo==='cancelamento').length, nA=pend.length-nC;
+  el.style.display='flex';
+  el.innerHTML=`<div style="flex:1"><b>🔔 ${pend.length} pedido(s) de vendedora aguardando sua autorização</b><div style="margin-top:3px">${[nC?nC+' cancelamento(s)':'', nA?nA+' alteração(ões)':''].filter(Boolean).join(' · ')} — ${pend.slice(0,4).map(s=>escH(s.vendedora_nome||'Vendedora')+' (venda #'+s.venda_id+')').join(', ')}${pend.length>4?' e mais '+(pend.length-4):''}</div></div>
+    <button class="btn btn-sm btn-primary" onclick="irAba('autorizacoes')">Ver pedidos</button>`;
+}
+function totalComAlteracao(v, itens){
+  const subtotal=itens.reduce((a,i)=>a+Number(i.qtd)*Number(i.preco),0);
+  const desconto = v.descontoModo==='%' ? subtotal*((v.descontoRaw||0)/100) : Math.min(v.desconto||0, subtotal);
+  return {subtotal, desconto, total:Math.max(0,subtotal-desconto)};
+}
+function listaItensPedido(itens){
+  return (itens||[]).map(i=>`<div>${Number(i.qtd)}x ${escH(i.nome)} <span style="color:var(--sub)">· ${fmtR(i.preco)}</span></div>`).join('')||'—';
+}
+function cartaoSolicitacao(s){
+  const v=vendas.find(x=>x.id===s.venda_id);
+  const pend=s.status==='pendente';
+  const quando=s.criado_em?new Date(s.criado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+  let corpo='';
+  if(s.tipo==='alteracao'){
+    const a=(s.dados&&s.dados.antes)||{}, d=(s.dados&&s.dados.depois)||{};
+    const novo=v?totalComAlteracao(v,d.itens||[]):null;
+    const mudouItens=JSON.stringify((a.itens||[]).map(i=>[i.id,i.nome,Number(i.qtd),Number(i.preco)]))!==JSON.stringify((d.itens||[]).map(i=>[i.id,i.nome,Number(i.qtd),Number(i.preco)]));
+    const mudouObs=String(a.obs||'')!==String(d.obs||'');
+    const col=(titulo,cor,bg,itens,obs,total)=>`<div style="flex:1;min-width:230px;border:1.5px solid ${cor};background:${bg};border-radius:10px;padding:10px 12px;font-size:12.5px"><div style="font-weight:800;color:${cor};margin-bottom:6px">${titulo}</div>
+      <div style="${mudouItens?'font-weight:600':''}">${listaItensPedido(itens)}</div>
+      <div style="margin-top:6px;${mudouObs?'font-weight:700':''}">Obs.: ${escH(obs)||'—'}</div>${total!=null?`<div style="margin-top:6px">Total: <b>${fmtR(total)}</b></div>`:''}</div>`;
+    corpo=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${col('Como está','#6B7280','#F9FAFB',a.itens,a.obs,a.total)}${col('Como ficaria','#1A7A4A','#F0FDF4',d.itens,d.obs,novo?novo.total:null)}</div>
+      <div style="font-size:11.5px;color:var(--sub);margin-top:6px">Mudou: ${[mudouItens?'produtos/cor/quantidade/preço':'', mudouObs?'observação':''].filter(Boolean).join(' e ')||'nada'}</div>`;
+  } else {
+    corpo=`<div style="font-size:12.5px;margin-top:8px">${v?listaItensPedido(v.itens):''}</div>${pend?'<div style="font-size:11.5px;color:var(--sub);margin-top:6px">Ao aprovar: a venda é cancelada, o estoque volta e a entrega sai do calendário e do romaneio.</div>':''}`;
+  }
+  const alertas=[];
+  if(pend&&v){
+    if(v.status==='cancelado') alertas.push('Esta venda já está cancelada.');
+    if(v.status==='entregue') alertas.push('Atenção: esta venda já consta como ENTREGUE.');
+    if(v.pgtoRecebido==='sim') alertas.push('Atenção: o pagamento já está marcado como recebido — confira devolução ou diferença de valor.');
+  }
+  const decisao = pend ? '' : `<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:${s.status==='aprovada'?'#1A7A4A':'#B91C1C'}">${s.status==='aprovada'?'✔ Aprovado':'✖ Recusado'}${s.decidido_em?' em '+new Date(s.decidido_em).toLocaleDateString('pt-BR'):''}${s.resposta?' — '+escH(s.resposta):''}</div>`;
+  return `<div class="card" style="margin-bottom:12px;border-left:5px solid ${s.tipo==='cancelamento'?'#DC2626':'#2E6BC4'}">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+      <div><b style="font-size:15px">${NOME_TIPO_PEDIDO[s.tipo]||s.tipo} · Venda #${s.venda_id}${v?' — '+escH(v.cliente):''}</b>
+        <div style="font-size:12px;color:var(--sub);margin-top:2px">Pedido por <b>${escH(s.vendedora_nome||'—')}</b> em ${quando}${v?' · venda de '+v.data+' · '+fmtR(v.total):''}</div></div>
+      ${pend?`<div style="display:flex;gap:8px;align-items:flex-start"><button class="btn btn-sm btn-success" onclick="aprovarSolicitacao(${s.id})">✔ Aprovar</button><button class="btn btn-sm" style="background:none;border:1.5px solid var(--vm);color:var(--vm)" onclick="recusarSolicitacao(${s.id})">✖ Recusar</button></div>`:''}
+    </div>
+    <div style="margin-top:8px;background:#FFFBEB;border-radius:8px;padding:8px 10px;font-size:13px"><b>Motivo:</b> ${escH(s.motivo)}</div>
+    ${corpo}
+    ${alertas.map(t=>`<div style="margin-top:6px;font-size:12px;font-weight:700;color:#B45309">⚠ ${t}</div>`).join('')}
+    ${decisao}
+  </div>`;
+}
+function renderAutorizacoes(){
+  const p=document.getElementById('autoriz-pendentes'), h=document.getElementById('autoriz-historico'); if(!p||!h) return;
+  const pend=solicitacoes.filter(s=>s.status==='pendente').slice().sort((a,b)=>String(a.criado_em).localeCompare(String(b.criado_em)));
+  const dec=solicitacoes.filter(s=>s.status!=='pendente').slice(0,30);
+  p.innerHTML=pend.length?pend.map(cartaoSolicitacao).join(''):'<div class="card" style="text-align:center;color:var(--sub);padding:26px">Nenhum pedido aguardando autorização.</div>';
+  h.innerHTML=dec.length?dec.map(cartaoSolicitacao).join(''):'<div style="color:var(--sub);font-size:13px">Nenhum pedido decidido ainda.</div>';
+}
+// Aplica a alteracao aprovada: venda (com totais recalculados), estoque e entrega/romaneio
+async function aplicarAlteracaoVenda(v, depois){
+  const itens=(depois.itens||[]).map(i=>({...i, qtd:Number(i.qtd), preco:Number(i.preco)}));
+  if(!itens.length){ alert('O pedido não tem produtos.'); return false; }
+  const t=totalComAlteracao(v,itens);
+  const valor2=Math.min(v.valor2||0,t.total), valor1=t.total-valor2;
+  const taxaValor=valor1*((v.taxaPct||0)/100), taxaValor2=valor2*((v.taxaPct2||0)/100);
+  const obs=depois.obs||'';
+  const patch={ itens, subtotal:t.subtotal, desconto:t.desconto, total:t.total, valor2, taxa_valor:taxaValor, taxa_valor2:taxaValor2, valor_liquido:(valor1-taxaValor)+(valor2-taxaValor2), obs };
+  const {error}=await sb.from('vendas').update(patch).eq('id',v.id);
+  if(error){ alert('Erro ao alterar a venda: '+error.message); return false; }
+  const assinatura=l=>JSON.stringify((l||[]).map(i=>[i.id,i.cor||'',Number(i.qtd)]));
+  if(assinatura(v.itens)!==assinatura(itens)){ await ajustarEstoqueVenda(v.itens||[],1); await ajustarEstoqueVenda(itens,-1); }
+  vendas=vendas.map(x=>x.id===v.id?{...x,itens,subtotal:t.subtotal,desconto:t.desconto,total:t.total,valor2,taxaValor,taxaValor2,valorLiquido:patch.valor_liquido,obs}:x);
+  const itensTxt=itens.map(i=>i.qtd+'x '+i.nome).join(', ');
+  const mudouObs=String(v.obs||'')!==String(obs);
+  for(const e of entregas.filter(x=>x.vendaId==v.id && x.tipo!=='posvenda' && x.status!=='cancelado')){
+    const ep={itens:itensTxt}; if(mudouObs) ep.obs=obs;
+    const {error:errE}=await sb.from('entregas').update(ep).eq('id',e.id);
+    if(errE) alert('A venda foi alterada, mas NÃO consegui atualizar a entrega #'+e.id+': '+errE.message);
+    else entregas=entregas.map(x=>x.id===e.id?{...x,itens:itensTxt,...(mudouObs?{obs}:{})}:x);
+  }
+  return true;
+}
+async function decidirSolicitacao(id, status, resposta){
+  const patch={status, resposta:resposta||null, decidido_em:new Date().toISOString()};
+  const {error}=await sb.from('solicitacoes_venda').update(patch).eq('id',id);
+  if(error){ alert('Não consegui registrar a decisão: '+error.message); return false; }
+  solicitacoes=solicitacoes.map(s=>s.id===id?{...s,...patch}:s);
+  return true;
+}
+async function pedidoAindaPendente(id){
+  const {data}=await sb.from('solicitacoes_venda').select('*').eq('id',id).maybeSingle();
+  if(!data || data.status!=='pendente'){ alert('Este pedido já foi decidido ou a vendedora desistiu dele.'); await buscarSolicitacoes(); return false; }
+  return true;
+}
+function atualizarTelasAposDecisao(){ renderAutorizacoes(); atualizarAvisosAutorizacao(); renderVendas(); renderProd(); renderDash(); renderEntregas(); renderCalendario(); }
+async function aprovarSolicitacao(id){
+  if(decidindoSolicitacao) return;
+  const s=solicitacoes.find(x=>x.id===id); if(!s) return;
+  decidindoSolicitacao=true;
+  try{
+    if(!(await pedidoAindaPendente(id))) return;
+    const v=await recarregarVendaDoBanco(s.venda_id);
+    if(!v){ alert('Venda não encontrada.'); return; }
+    if(s.tipo==='cancelamento'){
+      if(!confirm('Aprovar o CANCELAMENTO da venda #'+v.id+' ('+v.cliente+')?\n\nMotivo: '+s.motivo+'\n\nO estoque volta e a entrega sai do romaneio.')) return;
+      if(v.status!=='cancelado'){
+        await mudarStatusVenda(v.id,'cancelado');
+        if((vendas.find(x=>x.id===v.id)||{}).status!=='cancelado') return; // nao conseguiu cancelar
+      }
+    } else {
+      if(v.status==='cancelado'){ alert('A venda está cancelada. Recuse este pedido.'); return; }
+      const antes=(s.dados&&s.dados.antes)||{};
+      const assinatura=l=>JSON.stringify((l||[]).map(i=>[i.id,i.nome,Number(i.qtd),Number(i.preco)]));
+      const mudouDepois = assinatura(v.itens)!==assinatura(antes.itens) || String(v.obs||'')!==String(antes.obs||'');
+      if(!confirm((mudouDepois?'ATENÇÃO: a venda foi mudada DEPOIS que a vendedora fez o pedido. Ao aprovar, vale o que está no pedido.\n\n':'')+'Aprovar a ALTERAÇÃO da venda #'+v.id+' ('+v.cliente+')?\n\nA venda, o estoque e a entrega/romaneio serão atualizados.')) return;
+      if(!(await aplicarAlteracaoVenda(v, (s.dados&&s.dados.depois)||{}))) return;
+    }
+    await decidirSolicitacao(id,'aprovada',null);
+    atualizarTelasAposDecisao();
+  } finally { decidindoSolicitacao=false; }
+}
+async function recusarSolicitacao(id){
+  if(decidindoSolicitacao) return;
+  const motivo=prompt('Por que está recusando? (a vendedora vai ver esta resposta)');
+  if(motivo===null) return;
+  if(motivo.trim().length<3){ alert('Escreva o motivo da recusa.'); return; }
+  decidindoSolicitacao=true;
+  try{
+    if(!(await pedidoAindaPendente(id))) return;
+    if(await decidirSolicitacao(id,'recusada',motivo.trim())) atualizarTelasAposDecisao();
+  } finally { decidindoSolicitacao=false; }
+}
+
 // ─── ACESSO DE CONSULTA (somente leitura) ────────────────────────────────────
 // Gerenciamento (so o master): criar, trocar senha e excluir acessos
 async function chamarAcessoConsulta(payload){
@@ -5319,6 +5508,7 @@ async function iniciarApp(){
   renderCalendario();
   atualizarAvisosPosVenda();
   if(modoConsulta) irAba('dashvendas');
+  else { await buscarSolicitacoes(); iniciarVigiaSolicitacoes(); }
 }
 
 (async ()=>{
