@@ -617,6 +617,7 @@ async function cMV(){
   const {data:vs}=await sb.from('vendas').select('*').eq('perfil_vendedora_id',pid).order('criado_em',{ascending:false});
   vendasCache=vs||[];
   await carregarPedidos();
+  entsVendas=await carregarEntregasDasVendas(vendasCache);
   document.getElementById('lv').innerHTML=(vs||[]).map(v=>`<div class="vi"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><div><b>${v.cliente}</b><div style="font-size:11px;color:var(--sub)">${dataVendaBR(v)} - ${v.pgto||''}</div></div><b style="color:var(--verde)">${fR(v.total)}</b></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="badge" style="background:${CL[v.status]||'#DBEAFE'}">${LB[v.status]||v.status}</span><button onclick="baixarPedido(${v.id})" style="background:#EFF6FF;border:1px solid #BFDBFE;color:#1E4D8C;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer">📄 Gerar Pedido</button></div>${acoesVenda(v)}</div>`).join('')||'<div style="text-align:center;color:var(--sub);padding:30px">Nenhuma venda</div>';
 }
 async function baixarPedido(id){
@@ -627,7 +628,9 @@ async function baixarPedido(id){
 
 // ─── PEDIDOS AO ADMINISTRADOR (cancelar / alterar venda) ─────────────────────
 // A vendedora so PEDE; a venda so muda depois que o Master autorizar.
-let pedidosCache=[], pedVenda=null, pedTipo='', pedItens=[];
+let pedidosCache=[], pedVenda=null, pedTipo='', pedItens=[], entsVendas={};
+// Depois de entregue nao se pede mais alteracao nem cancelamento (protege valores e comissao)
+function vendaEntregueV(v, m){ return v.status==='entregue' || ((m||entsVendas)[v.id]||[]).some(e=>e.status==='entregue'); }
 const NOME_PED={ cancelamento:'Cancelamento', alteracao:'Alteração' };
 function escV(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 async function carregarPedidos(){
@@ -644,7 +647,9 @@ function situacaoPedidoHTML(p){
 function acoesVenda(v){
   const p=pedidosCache.find(x=>x.venda_id===v.id); // o mais recente
   let h=p?situacaoPedidoHTML(p):'';
-  if(v.status!=='cancelado' && !(p&&p.status==='pendente')){
+  if(v.status!=='cancelado' && vendaEntregueV(v)){
+    h+='<div style="margin-top:8px;font-size:11.5px;color:var(--sub);font-weight:600">🔒 Venda entregue: não pode mais ser alterada nem cancelada.</div>';
+  } else if(v.status!=='cancelado' && !(p&&p.status==='pendente')){
     h+=`<div style="display:flex;gap:8px;margin-top:8px">
       <button onclick="abrirPedido(${v.id},'alteracao')" style="flex:1;background:#fff;border:1.5px solid var(--azul);color:var(--azul);border-radius:8px;padding:7px;font-size:12px;font-weight:700;cursor:pointer">✏️ Alterar venda</button>
       <button onclick="abrirPedido(${v.id},'cancelamento')" style="flex:1;background:#fff;border:1.5px solid var(--vm);color:var(--vm);border-radius:8px;padding:7px;font-size:12px;font-weight:700;cursor:pointer">✖ Cancelar venda</button>
@@ -670,6 +675,7 @@ async function desistirPedido(id){
 }
 function abrirPedido(vendaId, tipo){
   const v=vendasCache.find(x=>x.id===vendaId); if(!v) return;
+  if(vendaEntregueV(v)) return alert('Esta venda já foi entregue e não pode mais ser alterada nem cancelada.');
   pedVenda=v; pedTipo=tipo;
   pedItens=(v.itens||[]).map(i=>({id:i.id,cor:i.cor||'',qtd:Number(i.qtd)||1,preco:Number(i.preco)||0,nome:i.nome,orig:{id:i.id,cor:i.cor||'',preco:Number(i.preco)||0,nome:i.nome}}));
   const alt=tipo==='alteracao';
@@ -761,6 +767,10 @@ async function enviarPedido(){
     if(ass(v.itens)===ass(dados.depois.itens) && String(v.obs||'').trim()===obs) return alert('Você não mudou nada na venda.');
   }
   const btn=document.getElementById('ped-enviar'); btn.disabled=true; btn.textContent='Enviando...';
+  // confere de novo no banco: pode ter sido entregue enquanto a janela estava aberta
+  const {data:agora}=await sb.from('vendas').select('*').eq('id',v.id).maybeSingle();
+  const entsAgora=await carregarEntregasDasVendas([v]);
+  if(agora && vendaEntregueV(agora, entsAgora)){ fecharPedido(); alert('Esta venda já foi entregue e não pode mais ser alterada nem cancelada.'); await cMV(); return; }
   const {error}=await sb.from('solicitacoes_venda').insert({ venda_id:v.id, tipo:pedTipo, motivo, dados, status:'pendente', perfil_id:pid, vendedora_id:vid||null, vendedora_nome:vnome||null });
   if(error){
     btn.disabled=false; btn.textContent='Enviar para autorização';

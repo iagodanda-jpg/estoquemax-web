@@ -5297,6 +5297,9 @@ function totalComAlteracao(v, itens){
 function listaItensPedido(itens){
   return (itens||[]).map(i=>`<div>${Number(i.qtd)}x ${escH(i.nome)} <span style="color:var(--sub)">· ${fmtR(i.preco)}</span></div>`).join('')||'—';
 }
+// Depois de entregue a venda nao pode mais ser alterada nem cancelada por pedido de vendedora (protege valores e comissao)
+function vendaJaEntregue(v){ return !!v && (v.status==='entregue' || entregas.some(e=>e.vendaId==v.id && e.tipo!=='posvenda' && e.status==='entregue')); }
+function entregaPassadaSemBaixa(v){ return entregas.find(e=>e.vendaId==v.id && e.tipo!=='posvenda' && !['entregue','cancelado'].includes(e.status) && e.dataISO && e.dataISO<hojeISO()); }
 function cartaoSolicitacao(s){
   const v=vendas.find(x=>x.id===s.venda_id);
   const pend=s.status==='pendente';
@@ -5318,7 +5321,8 @@ function cartaoSolicitacao(s){
   const alertas=[];
   if(pend&&v){
     if(v.status==='cancelado') alertas.push('Esta venda já está cancelada.');
-    if(v.status==='entregue') alertas.push('Atenção: esta venda já consta como ENTREGUE.');
+    if(vendaJaEntregue(v)) alertas.push('BLOQUEADO: esta venda já foi ENTREGUE e não pode mais ser alterada nem cancelada por pedido. Use "Recusar".');
+    else { const ep=entregaPassadaSemBaixa(v); if(ep) alertas.push('A entrega estava marcada para '+fmtDataBR(ep.dataISO)+' e ainda não teve baixa. Confirme que a venda NÃO foi entregue antes de aprovar.'); }
     if(v.pgtoRecebido==='sim') alertas.push('Atenção: o pagamento já está marcado como recebido — confira devolução ou diferença de valor.');
   }
   const decisao = pend ? '' : `<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:${s.status==='aprovada'?'#1A7A4A':'#B91C1C'}">${s.status==='aprovada'?'✔ Aprovado':'✖ Recusado'}${s.decidido_em?' em '+new Date(s.decidido_em).toLocaleDateString('pt-BR'):''}${s.resposta?' — '+escH(s.resposta):''}</div>`;
@@ -5326,7 +5330,7 @@ function cartaoSolicitacao(s){
     <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
       <div><b style="font-size:15px">${NOME_TIPO_PEDIDO[s.tipo]||s.tipo} · Venda #${s.venda_id}${v?' — '+escH(v.cliente):''}</b>
         <div style="font-size:12px;color:var(--sub);margin-top:2px">Pedido por <b>${escH(s.vendedora_nome||'—')}</b> em ${quando}${v?' · venda de '+v.data+' · '+fmtR(v.total):''}</div></div>
-      ${pend?`<div style="display:flex;gap:8px;align-items:flex-start"><button class="btn btn-sm btn-success" onclick="aprovarSolicitacao(${s.id})">✔ Aprovar</button><button class="btn btn-sm" style="background:none;border:1.5px solid var(--vm);color:var(--vm)" onclick="recusarSolicitacao(${s.id})">✖ Recusar</button></div>`:''}
+      ${pend?`<div style="display:flex;gap:8px;align-items:flex-start">${vendaJaEntregue(v)?'<button class="btn btn-sm" disabled style="background:#E5E7EB;color:#6B7280;cursor:not-allowed" title="Venda já entregue">🔒 Bloqueado</button>':`<button class="btn btn-sm btn-success" onclick="aprovarSolicitacao(${s.id})">✔ Aprovar</button>`}<button class="btn btn-sm" style="background:none;border:1.5px solid var(--vm);color:var(--vm)" onclick="recusarSolicitacao(${s.id})">✖ Recusar</button></div>`:''}
     </div>
     <div style="margin-top:8px;background:#FFFBEB;border-radius:8px;padding:8px 10px;font-size:13px"><b>Motivo:</b> ${escH(s.motivo)}</div>
     ${corpo}
@@ -5386,6 +5390,9 @@ async function aprovarSolicitacao(id){
     if(!(await pedidoAindaPendente(id))) return;
     const v=await recarregarVendaDoBanco(s.venda_id);
     if(!v){ alert('Venda não encontrada.'); return; }
+    if(vendaJaEntregue(v)){ alert('A venda #'+v.id+' já foi ENTREGUE: o pedido não pode ser aprovado, para não mexer em valores e comissão.\n\nUse "Recusar".'); atualizarTelasAposDecisao(); return; }
+    const semBaixa=entregaPassadaSemBaixa(v);
+    if(semBaixa && !confirm('ATENÇÃO: a entrega desta venda estava marcada para '+fmtDataBR(semBaixa.dataISO)+' e não teve baixa.\n\nTem certeza de que ela AINDA NÃO foi entregue?')) return;
     if(s.tipo==='cancelamento'){
       if(!confirm('Aprovar o CANCELAMENTO da venda #'+v.id+' ('+v.cliente+')?\n\nMotivo: '+s.motivo+'\n\nO estoque volta e a entrega sai do romaneio.')) return;
       if(v.status!=='cancelado'){
