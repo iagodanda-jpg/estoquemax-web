@@ -1373,7 +1373,15 @@
           <div class="field"><label>Comissão (%)</label><input id="nv-comissao" type="number" min="0" max="100" step="0.5" placeholder="Ex: 5"></div>
           <div class="field"><label>E-mail (opcional)</label><input id="nv-email" placeholder="email@exemplo.com"></div>
         </div>
-        <div class="field"><label>Meta mensal de vendas (R$)</label><input id="nv-meta" type="number" min="0" step="100" placeholder="Ex: 30000"></div>
+        <div class="grid2">
+          <div class="field"><label>Meta mensal de vendas (R$)</label><input id="nv-meta" type="number" min="0" step="100" placeholder="Ex: 30000"></div>
+          <div class="field"><label>🎁 Bonificação ao bater a meta (R$)</label><input id="nv-bonus-meta" type="number" min="0" step="10" placeholder="Ex: 200"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>🚀 Supermeta mensal (R$)</label><input id="nv-supermeta" type="number" min="0" step="100" placeholder="Ex: 40000 (maior que a meta)"></div>
+          <div class="field"><label>🎁 Bonificação ao bater a supermeta (R$)</label><input id="nv-bonus-supermeta" type="number" min="0" step="10" placeholder="Ex: 500"></div>
+        </div>
+        <div style="font-size:11.5px;color:var(--sub);margin:-4px 0 8px">A <b>supermeta</b> é a 2ª meta: ela aparece para a vendedora depois que ela bate a 1ª. A bonificação de cada meta é em valor (R$).</div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
           <button class="btn btn-ghost btn-sm" onclick="limparFormVendedora()">Limpar</button>
           <button class="btn btn-success btn-sm" onclick="salvarVendedora()">Salvar Vendedora</button>
@@ -2141,13 +2149,13 @@ function renderDashVendas(){
   // ranking por vendedora
   const porVend={};
   ativas.forEach(v=>{ const k=v.vendedoraId||'sem'; (porVend[k]=porVend[k]||{total:0,qtd:0}); porVend[k].total+=v.total; porVend[k].qtd++; });
-  const linhasV=vendedoras.filter(v=>vendedoraAtiva(v)||porVend[v.id]).map(v=>({id:v.id,nome:v.nome+(vendedoraAtiva(v)?'':' (inativa)'),meta:Number(v.meta_mensal)||0,total:(porVend[v.id]||{}).total||0,qtd:(porVend[v.id]||{}).qtd||0}));
+  const linhasV=vendedoras.filter(v=>vendedoraAtiva(v)||porVend[v.id]).map(v=>({id:v.id,nome:v.nome+(vendedoraAtiva(v)?'':' (inativa)'),meta:Number(v.meta_mensal)||0,supermeta:Number(v.supermeta_mensal)||0,bonusMeta:Number(v.bonus_meta)||0,bonusSuper:Number(v.bonus_supermeta)||0,total:(porVend[v.id]||{}).total||0,qtd:(porVend[v.id]||{}).qtd||0}));
   if(porVend.sem) linhasV.push({id:'sem',nome:'Sem vendedora',meta:0,total:porVend.sem.total,qtd:porVend.sem.qtd});
   linhasV.sort((a,b)=>b.total-a.total||a.nome.localeCompare(b.nome));
   const maxV=Math.max(1,...linhasV.map(r=>r.total));
   const mesFechado=(sel==='mes-atual'||sel==='mes-anterior');
   const medalha=['🥇','🥈','🥉'];
-  const rankHtml=dvCard('🏅 Vendas por vendedora',`<div class="tbl-wrap" style="border-radius:10px"><table><thead><tr><th></th><th>Vendedora</th><th style="min-width:120px">Participação</th><th style="text-align:right">Vendas</th><th style="text-align:right">Ticket médio</th><th style="text-align:right">Total</th><th style="text-align:right">% da loja</th>${mesFechado?'<th style="text-align:right">Meta</th>':''}</tr></thead><tbody>${linhasV.map((r,i)=>`<tr><td style="width:36px;text-align:center">${r.total>0&&r.id!=='sem'?(medalha[linhasV.filter(x=>x.id!=='sem').indexOf(r)]||''):''}</td><td><b>${r.nome}</b></td><td>${dvBarra(r.total/maxV*100,'#2E6BC4')}</td><td style="text-align:right">${r.qtd}</td><td style="text-align:right">${r.qtd?fmtR(r.total/r.qtd):'—'}</td><td style="text-align:right"><b>${fmtR(r.total)}</b></td><td style="text-align:right">${total?(r.total/total*100).toFixed(1).replace('.',',')+'%':'—'}</td>${mesFechado?`<td style="text-align:right">${r.meta>0?`<span style="font-weight:700;color:${r.total>=r.meta?'#1A7A4A':'var(--sub)'}">${(r.total/r.meta*100).toFixed(0)}%</span><div style="font-size:10.5px;color:var(--sub)">${fmtR(r.meta)}</div>`:'<span style="color:var(--sub)">—</span>'}</td>`:''}</tr>`).join('')||'<tr><td colspan="8" class="sem-dados">Sem vendas no período.</td></tr>'}</tbody></table></div>`);
+  const rankHtml=dvCard('🏅 Vendas por vendedora',`<div class="tbl-wrap" style="border-radius:10px"><table><thead><tr><th></th><th>Vendedora</th><th style="min-width:120px">Participação</th><th style="text-align:right">Vendas</th><th style="text-align:right">Ticket médio</th><th style="text-align:right">Total</th><th style="text-align:right">% da loja</th>${mesFechado?'<th style="text-align:right">Meta</th>':''}</tr></thead><tbody>${linhasV.map((r,i)=>`<tr><td style="width:36px;text-align:center">${r.total>0&&r.id!=='sem'?(medalha[linhasV.filter(x=>x.id!=='sem').indexOf(r)]||''):''}</td><td><b>${r.nome}</b></td><td>${dvBarra(r.total/maxV*100,'#2E6BC4')}</td><td style="text-align:right">${r.qtd}</td><td style="text-align:right">${r.qtd?fmtR(r.total/r.qtd):'—'}</td><td style="text-align:right"><b>${fmtR(r.total)}</b></td><td style="text-align:right">${total?(r.total/total*100).toFixed(1).replace('.',',')+'%':'—'}</td>${mesFechado?`<td style="text-align:right">${r.meta>0?`<span style="font-weight:700;color:${r.total>=r.meta?'#1A7A4A':'var(--sub)'}">${(r.total/r.meta*100).toFixed(0)}%</span><div style="font-size:10.5px;color:var(--sub)">${fmtR(r.meta)}</div>${r.supermeta>0?`<div style="font-size:11px;font-weight:700;color:${r.total>=r.supermeta?'#7C3AED':'var(--sub)'}">🚀 ${(r.total/r.supermeta*100).toFixed(0)}% <span style="font-weight:500">de ${fmtR(r.supermeta)}</span></div>`:''}${(()=>{ const b=(r.total>=r.meta?r.bonusMeta:0)+(r.supermeta>0&&r.total>=r.supermeta?r.bonusSuper:0); return b>0?`<div style="font-size:11px;font-weight:800;color:#B45309">💰 bônus ${fmtR(b)}</div>`:''; })()}`:'<span style="color:var(--sub)">—</span>'}</td>`:''}</tr>`).join('')||'<tr><td colspan="8" class="sem-dados">Sem vendas no período.</td></tr>'}</tbody></table></div>`);
 
   // vendas por dia (ou por mes quando o periodo e longo)
   let de=range.de, ate=range.ate;
@@ -2713,14 +2721,19 @@ async function salvarMov(){
 // ─── VENDEDORAS ───────────────────────────────────────────────────────────────
 function abrirModalVendedoras(){ editandoVendedora=null; limparFormVendedora(); renderListaVendedorasModal(); popularSelectVendedoras(); document.getElementById('modal-vendedoras').classList.add('open'); }
 function limparFormVendedora(){
-  ['nv-nome','nv-tel','nv-comissao','nv-email','nv-meta'].forEach(id=>document.getElementById(id).value=''); editandoVendedora=null;
+  ['nv-nome','nv-tel','nv-comissao','nv-email','nv-meta','nv-bonus-meta','nv-supermeta','nv-bonus-supermeta'].forEach(id=>document.getElementById(id).value=''); editandoVendedora=null;
   const t=document.getElementById('form-vendedora-titulo'); if(t) t.textContent='Cadastrar Nova Vendedora';
   const b=document.getElementById('form-vendedora-box'); if(b){ b.style.boxShadow=''; b.style.background='var(--fundo)'; }
 }
 async function salvarVendedora(){
   const nome=document.getElementById('nv-nome').value.trim();
   if(!nome){ alert('Informe o nome da vendedora.'); return; }
-  const obj={nome,tel:document.getElementById('nv-tel').value,comissao:Number(document.getElementById('nv-comissao').value)||0,email:document.getElementById('nv-email').value,meta_mensal:Number(document.getElementById('nv-meta').value)||0};
+  const obj={nome,tel:document.getElementById('nv-tel').value,comissao:Number(document.getElementById('nv-comissao').value)||0,email:document.getElementById('nv-email').value,meta_mensal:Number(document.getElementById('nv-meta').value)||0,
+    bonus_meta:Number(document.getElementById('nv-bonus-meta').value)||0, supermeta_mensal:Number(document.getElementById('nv-supermeta').value)||0, bonus_supermeta:Number(document.getElementById('nv-bonus-supermeta').value)||0};
+  if(obj.supermeta_mensal>0 && !(obj.meta_mensal>0)){ alert('Para ter supermeta, informe primeiro a meta mensal.'); return; }
+  if(obj.supermeta_mensal>0 && obj.supermeta_mensal<=obj.meta_mensal){ alert('A supermeta ('+fmtR(obj.supermeta_mensal)+') precisa ser MAIOR que a meta ('+fmtR(obj.meta_mensal)+').'); return; }
+  if(obj.supermeta_mensal===0 && obj.bonus_supermeta>0){ alert('Informe o valor da supermeta para cadastrar a bonificação dela.'); return; }
+  if(!(obj.meta_mensal>0) && obj.bonus_meta>0){ alert('Informe o valor da meta para cadastrar a bonificação dela.'); return; }
   if(editandoVendedora){
     const {data,error}=await sb.from('vendedoras').update(obj).eq('id',editandoVendedora).select().single();
     if(error){ alert('Erro: '+error.message); return; }
@@ -2739,6 +2752,9 @@ function editarVendedoraModal(id){
   document.getElementById('nv-tel').value=v.tel||'';
   document.getElementById('nv-comissao').value=v.comissao||'';
   document.getElementById('nv-meta').value=v.meta_mensal||'';
+  document.getElementById('nv-bonus-meta').value=v.bonus_meta||'';
+  document.getElementById('nv-supermeta').value=v.supermeta_mensal||'';
+  document.getElementById('nv-bonus-supermeta').value=v.bonus_supermeta||'';
   document.getElementById('nv-email').value=v.email||'';
   // o formulario fica no topo do modal e a lista abaixo: leva a tela ate ele e destaca
   document.getElementById('form-vendedora-titulo').textContent='Editando: '+v.nome;
@@ -2760,28 +2776,15 @@ function renderListaVendedorasModal(){
   el.innerHTML=vendedoras.slice().sort((a,b)=>(vendedoraAtiva(b)-vendedoraAtiva(a))||a.nome.localeCompare(b.nome)).map(v=>`
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:${vendedoraAtiva(v)?'#fff':'#F3F4F6'};border:1.5px solid var(--borda);border-radius:8px;margin-bottom:8px;gap:10px;flex-wrap:wrap;${vendedoraAtiva(v)?'':'opacity:.75'}">
       <div><div style="font-weight:700">${v.nome}${vendedoraAtiva(v)?'':' <span class="badge badge-cinza">Inativa</span>'}</div>
-      <div style="font-size:12px;color:var(--sub)">${v.tel||''}${v.email?' · '+v.email:''} · Comissão: <b>${v.comissao}%</b>${v.meta_mensal>0?' · Meta: <b>'+fmtR(v.meta_mensal)+'</b>':''}</div></div>
+      <div style="font-size:12px;color:var(--sub)">${v.tel||''}${v.email?' · '+v.email:''} · Comissão: <b>${v.comissao}%</b>${v.meta_mensal>0?' · Meta: <b>'+fmtR(v.meta_mensal)+'</b>'+(v.bonus_meta>0?' (bônus '+fmtR(v.bonus_meta)+')':''):''}${v.supermeta_mensal>0?' · 🚀 Supermeta: <b>'+fmtR(v.supermeta_mensal)+'</b>'+(v.bonus_supermeta>0?' (bônus '+fmtR(v.bonus_supermeta)+')':''):''}</div></div>
       <div style="display:flex;gap:6px;flex-shrink:0;align-items:center">
         ${v.perfil_id?`<span class="badge badge-verde">Login ativo</span><button class="btn btn-sm btn-ghost" onclick="alterarAcessoVendedora(${v.id})">Alterar acesso</button>`:`<button class="btn btn-sm" style="background:#DBEAFE;color:#1E40AF;border:1px solid #93C5FD" onclick="criarAcessoVendedora(${v.id})">Criar acesso</button>`}
-        <button class="btn btn-sm" style="background:#EDE9FE;color:#5B21B6;border:1.5px solid #C4B5FD" onclick="definirMetaVendedora(${v.id})">Meta</button>
+        <button class="btn btn-sm" style="background:#EDE9FE;color:#5B21B6;border:1.5px solid #C4B5FD" onclick="editarVendedoraModal(${v.id});document.getElementById('nv-meta').focus()">Metas</button>
         <button class="btn btn-sm btn-ghost" onclick="editarVendedoraModal(${v.id})">Editar</button>
         <button class="btn btn-sm" style="background:${vendedoraAtiva(v)?'#FEF3C7;color:#92400E;border:1.5px solid #FCD34D':'#DCFCE7;color:#166534;border:1.5px solid #86EFAC'}" onclick="alternarAtivoVendedora(${v.id})">${vendedoraAtiva(v)?'Inativar':'Reativar'}</button>
         <button class="btn btn-sm" style="background:none;border:1.5px solid var(--borda)" onclick="excluirVendedoraModal(${v.id})">Excluir</button>
       </div>
     </div>`).join('');
-}
-async function definirMetaVendedora(id){
-  const v=vendedoras.find(x=>x.id===id); if(!v) return;
-  const atual=v.meta_mensal>0?String(v.meta_mensal).replace('.',','):'';
-  const txt=prompt(`Meta mensal de vendas (R$) de ${v.nome}.\nDeixe em branco (ou 0) para remover a meta dela:`,atual);
-  if(txt===null) return;
-  const meta=txt.trim()===''?0:Number(String(txt).replace(/\./g,'').replace(',','.'));
-  if(!(meta>=0)){ alert('Valor inválido.'); return; }
-  const {data,error}=await sb.from('vendedoras').update({meta_mensal:meta}).eq('id',id).select('id');
-  if(error){ alert('Erro: '+error.message); return; }
-  if(!data||!data.length){ alert('Não foi possível salvar: falta permissão no banco (RLS).'); return; }
-  vendedoras=vendedoras.map(x=>x.id===id?{...x,meta_mensal:meta}:x);
-  renderListaVendedorasModal();
 }
 function vendedoraAtiva(v){ return v.ativo!==false ? 1 : 0; }
 async function alternarAtivoVendedora(id){
