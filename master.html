@@ -4831,14 +4831,16 @@ function bonusDaVendedora(vend, ini, fim){
 // Equipe = as vendedoras escolhidas; se nenhuma foi escolhida, todas as outras com comissao (que nao sejam supervisoras).
 function supervisaoDaVendedora(sup, ini, fim){
   const pct=Number(sup.supervisao_pct)||0;
-  const res={pct, base:0, valor:0, equipe:[], naoBateram:[], parciais:[]};
+  const res={pct, base:0, valor:0, equipe:[], naoBateram:[], parciais:[], detalhe:[]};
   if(!sup.supervisora || !(pct>0)) return res;
   const ids=Array.isArray(sup.supervisiona)?sup.supervisiona.map(Number):[];
   const equipe=vendedoras.filter(v=>v.id!==sup.id && !v.supervisora && (ids.length?ids.includes(v.id):Number(v.comissao)>0));
   for(const v of equipe){
     const bn=bonusDaVendedora(v,ini,fim);
     (bn.parciais||[]).forEach(p=>{ if(!res.parciais.includes(p) && Number(v.meta_mensal)>0) res.parciais.push(p); });
-    if(!(Number(v.meta_mensal)>0)){ res.naoBateram.push(v.nome+' (sem meta cadastrada)'); continue; }
+    if(!(Number(v.meta_mensal)>0)){ res.naoBateram.push(v.nome+' (sem meta cadastrada)'); res.detalhe.push({nome:v.nome, rotulo:'—', vendido:0, meta:0, bateu:false, semMeta:true, base:0, valor:0}); continue; }
+    if(!bn.meses.length) res.detalhe.push({nome:v.nome, rotulo:'—', vendido:0, meta:Number(v.meta_mensal), bateu:false, semVendas:true, base:0, valor:0});
+    bn.meses.forEach(x=>{ const base=x.bateuMeta?comissaoDaVendedora(v,x.prim,x.ult).base:0; res.detalhe.push({nome:v.nome, rotulo:x.rotulo, vendido:x.vendido, meta:x.meta, bateu:x.bateuMeta, base, valor:base*pct/100}); });
     const meses=bn.meses.filter(x=>x.bateuMeta).map(x=>({rotulo:x.rotulo, vendido:x.vendido, meta:x.meta, base:comissaoDaVendedora(v,x.prim,x.ult).base})).filter(x=>x.base>0);
     const naoBateu=bn.meses.filter(x=>!x.bateuMeta).map(x=>x.rotulo);
     if(naoBateu.length) res.naoBateram.push(v.nome+' ('+naoBateu.join(', ')+')');
@@ -4847,6 +4849,32 @@ function supervisaoDaVendedora(sup, ini, fim){
   res.base=res.equipe.reduce((a,x)=>a+x.base,0);
   res.valor=res.base*pct/100;
   return res;
+}
+// Tabela com TODA a equipe da supervisora: quem bateu a meta (destacada em verde, gera supervisao) e quem nao bateu.
+function tabelaEquipeSupervisao(doc, y, sp, titulo){
+  if(y>250){ doc.addPage(); y=20; }
+  doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(30,40,64);
+  doc.text(titulo, 14, y); y+=3;
+  const linhas=sp.detalhe.slice().sort((a,b)=>a.nome.localeCompare(b.nome)||a.rotulo.localeCompare(b.rotulo)).map(d=>[
+    d.nome, d.rotulo,
+    d.semMeta?'—':fmtR(d.vendido), d.semMeta?'sem meta':fmtR(d.meta),
+    d.semMeta?'SEM META CADASTRADA':(d.semVendas?'SEM VENDAS NO PERÍODO':(d.bateu?'BATEU A META':'NÃO BATEU')),
+    d.bateu?fmtR(d.base):'—', d.bateu?fmtR(d.valor):'—'
+  ]);
+  const bateram=new Set(sp.detalhe.filter(d=>d.bateu).map(d=>d.nome)).size;
+  doc.autoTable({ startY:y, margin:{left:14,right:14},
+    head:[['Vendedora','Mês','Vendido no mês','Meta','Situação','Base de comissão','Supervisão ('+sp.pct+'%)']],
+    body:linhas.length?linhas:[['Nenhuma vendedora na equipe','','','','','','']],
+    foot:[['Total ('+bateram+' de '+new Set(sp.detalhe.map(d=>d.nome)).size+' vendedora(s) bateram a meta)','','','','',fmtR(sp.base),fmtR(sp.valor)]],
+    styles:{fontSize:8,cellPadding:2.5}, headStyles:{fillColor:[91,33,182],textColor:255,fontStyle:'bold'},
+    footStyles:{fillColor:[240,244,248],textColor:[30,40,64],fontStyle:'bold'},
+    didParseCell(data){
+      if(data.row.section!=='body') return;
+      const sit=String((data.row.raw||[])[4]||'');
+      if(sit==='BATEU A META'){ data.cell.styles.fillColor=[220,252,231]; data.cell.styles.fontStyle='bold'; data.cell.styles.textColor=[22,101,52]; }
+      else data.cell.styles.textColor=[107,114,128];
+    } });
+  return doc.lastAutoTable.finalY+6;
 }
 // Valor por extenso em reais (ex.: 1234.5 -> "mil, duzentos e trinta e quatro reais e cinquenta centavos")
 function extensoBR(valor){
@@ -5081,6 +5109,8 @@ function exportarPDF(tipo) {
     const semData = modoC==='entrega' ? 0 : rows.reduce((a,r)=>a+r.c.lista.filter(v=>!v.dataRecebimento).length,0);
     // entregues no periodo mas ainda sem pagamento recebido: nao entram na comissao ate o pagamento ser marcado
     const entreguesSemPgto = modoC==='entrega' ? vendas.filter(v=>(!filtro||String(v.vendedoraId)===filtro) && v.status!=='cancelado' && v.pgtoRecebido!=='sim' && dataEntregaVenda(v) && (!pIni||dataEntregaVenda(v)>=pIni) && (!pFim||dataEntregaVenda(v)<=pFim) && rows.some(r=>r.vd.id==v.vendedoraId)) : [];
+    rows.filter(r=>r.vd.supervisora && r.sp.pct>0).forEach(r=>{ y = tabelaEquipeSupervisao(doc, y, r.sp, 'Equipe supervisionada por '+r.vd.nome+' — supervisão de '+r.sp.pct+'% (só quem bateu a meta gera comissão)'); });
+    if(y>265){ doc.addPage(); y=20; }
     doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(90,106,138);
     const obs = doc.splitTextToSize('Período: '+lblPer+'. '+(modoC==='entrega'
       ? 'A comissão é calculada sobre o valor das vendas ENTREGUES dentro do período (data real da entrega) e com pagamento recebido, mesmo que a venda tenha sido feita em outro mês. Canceladas não entram.'
@@ -5146,14 +5176,7 @@ function exportarPDF(tipo) {
         if(r.sp.valor>0){
           let ys = r.c.lista.length ? doc.lastAutoTable.finalY+14 : yy;
           if(ys>240){ doc.addPage(); ys=20; }
-          doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(30,40,64);
-          doc.text('Anexo - comissão de supervisão (só vendedoras que bateram a meta)', 14, ys); ys+=3;
-          doc.autoTable({ startY:ys, margin:{left:14,right:14},
-            head:[['Vendedora','Mês','Vendido no mês','Meta batida','Base de comissão','Supervisão ('+r.sp.pct+'%)']],
-            body:r.sp.equipe.flatMap(x=>x.meses.map(m=>[x.nome, m.rotulo, fmtR(m.vendido), fmtR(m.meta)+' ✔', fmtR(m.base), fmtR(m.base*r.sp.pct/100)])),
-            foot:[['Total','','','', fmtR(r.sp.base), fmtR(r.sp.valor)]],
-            styles:{fontSize:8.5,cellPadding:2.5}, headStyles:{fillColor:[91,33,182],textColor:255,fontStyle:'bold'},
-            footStyles:{fillColor:[240,244,248],textColor:[30,40,64],fontStyle:'bold'}, alternateRowStyles:{fillColor:[245,243,255]} });
+          tabelaEquipeSupervisao(doc, ys, r.sp, 'Anexo - equipe supervisionada (verde = bateu a meta e gera comissão de supervisão)');
         }
         if(r.b.valor>0){
           let yb = (r.c.lista.length||r.sp.valor>0) ? doc.lastAutoTable.finalY+14 : yy;
