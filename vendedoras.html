@@ -80,6 +80,7 @@
       <button onclick="ir('est')" id="nest">Estoque Atual</button>
       <button onclick="ir('pv')" id="npv">Pós-venda</button>
       <button onclick="ir('cal')" id="ncal">Calendário de Entregas</button>
+      <button onclick="ir('eq')" id="neq" style="display:none">👥 Minha Equipe</button>
     </nav>
     <div class="drawer-footer"><button onclick="logout()">Sair</button></div>
   </aside>
@@ -249,6 +250,20 @@
       </div>
     </div>
 
+    <!-- MINHA EQUIPE (so supervisora) -->
+    <div id="ab-eq" class="ab">
+      <div class="ca">
+        <b style="display:block;margin-bottom:4px">👥 Minha Equipe</b>
+        <div style="font-size:12.5px;color:var(--sub);margin-bottom:12px">Acompanhe as vendedoras que você supervisiona. Sua supervisão só rende quando a vendedora <b>bate a meta do mês</b>.</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <button type="button" onclick="navEquipe(-1)" style="background:none;border:1.5px solid var(--borda);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:14px">◀</button>
+          <span id="eq-mes" style="font-weight:700;font-size:14px"></span>
+          <button type="button" onclick="navEquipe(1)" id="eq-prox" style="background:none;border:1.5px solid var(--borda);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:14px">▶</button>
+        </div>
+      </div>
+      <div id="eq-corpo" style="margin-top:12px"></div>
+    </div>
+
     <!-- CALENDÁRIO DE ENTREGAS -->
     <div id="ab-cal" class="ab">
       <div class="ca">
@@ -271,7 +286,7 @@
 
 <script>
 const SU='https://nuqnlzmmnrrodlalijrb.supabase.co';
-let sb, prods=[], it=[{id:'',n:'',q:1,p:0}], pid, vid, enm='Iago Estofados', emp={}, vendasCache=[], vnome='', vcomissao=0, vmeta=0, vsuper=0, vbonusMeta=0, vbonusSuper=0;
+let sb, prods=[], it=[{id:'',n:'',q:1,p:0}], pid, vid, enm='Iago Estofados', emp={}, vendasCache=[], vnome='', vcomissao=0, vmeta=0, vsuper=0, vbonusMeta=0, vbonusSuper=0, ehSupervisora=false, eqMesOffset=0;
 let entregasVend=[], semanaOffsetVend=0;
 let empLogoBase64=null;
 async function carregarLogoBase64Vend(url){
@@ -404,7 +419,55 @@ function ir(id){
   if(id==='nv'){ rI(); document.getElementById('vpr').min=hojeISO(); }
   if(id==='pv'){ pvView('form'); if(!vendasCache.length) cMV(); }
   if(id==='cal'){ semanaOffsetVend=0; renderCalVend(); }
+  if(id==='eq'){ eqMesOffset=0; carregarEquipe(); }
   fecharDrawer();
+}
+
+// ─── MINHA EQUIPE (supervisora) ───────────────────────────────────────────────
+// O banco devolve so os TOTAIS do mes de cada vendedora da equipe (nao as vendas em si) e so para quem e supervisora.
+function navEquipe(d){ if(eqMesOffset+d>0) return; eqMesOffset+=d; carregarEquipe(); }
+async function carregarEquipe(){
+  const corpo=document.getElementById('eq-corpo'); if(!corpo) return;
+  const hoje=new Date(), ref=new Date(hoje.getFullYear(), hoje.getMonth()+eqMesOffset, 1);
+  const mesIso=isoLocal(ref);
+  const nomeMes=ref.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+  document.getElementById('eq-mes').textContent=nomeMes.charAt(0).toUpperCase()+nomeMes.slice(1);
+  document.getElementById('eq-prox').style.opacity=eqMesOffset>=0?'.35':'1';
+  corpo.innerHTML='<div class="ca" style="text-align:center;color:var(--sub)">Carregando equipe...</div>';
+  const {data,error}=await sb.rpc('minha_equipe',{p_mes:mesIso});
+  if(error){ corpo.innerHTML='<div class="ca" style="color:var(--vm)">Não consegui carregar a equipe. Tente de novo.</div>'; return; }
+  const atual=eqMesOffset===0;
+  const diasMes=new Date(ref.getFullYear(),ref.getMonth()+1,0).getDate();
+  const ritmo=atual?(hoje.getDate()/diasMes)*100:100;
+  const lista=(data||[]).map(r=>({id:r.vendedora_id,nome:r.nome,meta:Number(r.meta),sup:Number(r.supermeta),vendido:Number(r.vendido),qtd:Number(r.qtd)}));
+  lista.forEach(r=>{ r.pct=r.meta>0?r.vendido/r.meta*100:0; r.bateu=r.meta>0&&r.vendido>=r.meta; r.bateuSuper=r.sup>r.meta&&r.vendido>=r.sup; });
+  lista.sort((a,b)=>(b.bateu-a.bateu)||(b.pct-a.pct)||a.nome.localeCompare(b.nome));
+  if(!lista.length){ corpo.innerHTML='<div class="ca" style="text-align:center;color:var(--sub)">Nenhuma vendedora na sua equipe ainda. Fale com o administrador.</div>'; return; }
+  const comMeta=lista.filter(r=>r.meta>0), bateram=comMeta.filter(r=>r.bateu);
+  const totalEq=lista.reduce((a,r)=>a+r.vendido,0), totalBateram=bateram.reduce((a,r)=>a+r.vendido,0);
+  const resumo=`<div class="ca" style="margin-bottom:12px">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center">
+      <div style="background:#DCFCE7;border-radius:10px;padding:10px"><div style="font-size:24px;font-weight:800;color:#166534">${bateram.length}<span style="font-size:14px;font-weight:700"> de ${comMeta.length}</span></div><div style="font-size:11.5px;color:#166534;font-weight:700">bateram a meta</div></div>
+      <div style="background:var(--fundo);border-radius:10px;padding:10px"><div style="font-size:18px;font-weight:800;color:var(--azul);margin-top:4px">${fR(totalEq)}</div><div style="font-size:11.5px;color:var(--sub);font-weight:700">vendido pela equipe</div></div>
+    </div>
+    <div style="font-size:12px;color:var(--sub);margin-top:10px;text-align:center">Vendido pelas que bateram a meta: <b style="color:#166534">${fR(totalBateram)}</b> — é sobre elas que sua supervisão rende.</div>
+  </div>`;
+  const card=r=>{
+    const pct=Math.min(100,r.pct);
+    let selo, borda='var(--borda)', fundo='#fff', cor;
+    if(!(r.meta>0)){ selo='<span style="background:#F3F4F6;color:#6B7280;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:700">sem meta cadastrada</span>'; cor='#9CA3AF'; }
+    else if(r.bateuSuper){ selo='<span style="background:#EDE9FE;color:#5B21B6;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:800">🏆 bateu a supermeta</span>'; borda='#86EFAC'; fundo='#F0FDF4'; cor='#1A7A4A'; }
+    else if(r.bateu){ selo='<span style="background:#DCFCE7;color:#166534;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:800">✅ bateu a meta</span>'; borda='#86EFAC'; fundo='#F0FDF4'; cor='#1A7A4A'; }
+    else if(!atual){ selo='<span style="background:#FEE2E2;color:#991B1B;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:700">não bateu</span>'; cor='#DC2626'; }
+    else { const ok=r.pct>=ritmo; selo=ok?'<span style="background:#DBEAFE;color:#1E40AF;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:700">no ritmo</span>':'<span style="background:#FEF3C7;color:#92400E;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:700">abaixo do ritmo</span>'; cor=ok?'#22A05B':(r.pct>=ritmo*0.7?'#F59E0B':'#DC2626'); }
+    const barra=r.meta>0?`<div style="position:relative;background:#E5E7EB;border-radius:8px;height:16px;overflow:hidden;margin:8px 0 6px"><div style="width:${pct}%;height:100%;background:${cor}"></div>${(atual&&!r.bateu)?`<div title="Ritmo ideal" style="position:absolute;left:${Math.min(ritmo,100)}%;top:0;bottom:0;width:2px;background:#1A2540;opacity:.5"></div>`:''}<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:${pct>45?'#fff':'#1A2540'}">${r.bateu?'100%':r.pct.toFixed(0)+'%'}</div></div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub)"><span>Meta: <b style="color:var(--txt)">${fR(r.meta)}</b></span><span>${r.bateu?'Passou '+fR(r.vendido-r.meta):'Falta '+fR(r.meta-r.vendido)}</span></div>`:'';
+    return `<div style="background:${fundo};border:1.5px solid ${borda};border-radius:12px;padding:12px;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:14px">${escV(r.nome)}</b>${selo}</div>
+      <div style="font-size:12.5px;margin-top:6px">Vendeu <b>${fR(r.vendido)}</b> · ${r.qtd} venda(s)</div>${barra}
+    </div>`;
+  };
+  corpo.innerHTML=resumo+lista.map(card).join('')+(atual?'<div style="font-size:10.5px;color:var(--sub);text-align:center;margin-top:4px">A linha escura marca o ritmo ideal para hoje (dia '+hoje.getDate()+' de '+diasMes+'). Valores = vendas feitas no mês (sem canceladas).</div>':'');
 }
 
 // ─── CALENDÁRIO DE ENTREGAS (somente leitura) ─────────────────────────────────
@@ -455,9 +518,9 @@ async function login(){
   const {data:p}=await sb.from('perfis').select('role,nome').eq('id',data.user.id).single();
   if(!p||p.role!=='vendedora'){ er.textContent=(p&&p.role==='master')?'Use o sistema Master.':'Este acesso não é de vendedora.'; er.style.display='block'; await sb.auth.signOut(); bl.textContent='Entrar'; bl.disabled=false; return; }
   pid=data.user.id;
-  const {data:v}=await sb.from('vendedoras').select('id,nome,comissao,ativo,meta_mensal,supermeta_mensal,bonus_meta,bonus_supermeta').eq('perfil_id',pid).single();
+  const {data:v}=await sb.from('vendedoras').select('id,nome,comissao,ativo,meta_mensal,supermeta_mensal,bonus_meta,bonus_supermeta,supervisora').eq('perfil_id',pid).single();
   if(v && v.ativo===false){ er.textContent='Seu acesso está inativo. Fale com o administrador.'; er.style.display='block'; await sb.auth.signOut(); bl.textContent='Entrar'; bl.disabled=false; return; }
-  if(v){ vid=v.id; vnome=v.nome; vcomissao=Number(v.comissao||0); vmeta=Number(v.meta_mensal||0); vsuper=Number(v.supermeta_mensal||0); vbonusMeta=Number(v.bonus_meta||0); vbonusSuper=Number(v.bonus_supermeta||0); document.getElementById('nu').textContent=v.nome.split(' ')[0]; }
+  if(v){ vid=v.id; vnome=v.nome; vcomissao=Number(v.comissao||0); vmeta=Number(v.meta_mensal||0); vsuper=Number(v.supermeta_mensal||0); vbonusMeta=Number(v.bonus_meta||0); vbonusSuper=Number(v.bonus_supermeta||0); ehSupervisora=!!v.supervisora; document.getElementById('neq').style.display=ehSupervisora?'':'none'; document.getElementById('nu').textContent=v.nome.split(' ')[0]; }
   else { vnome=p.nome; document.getElementById('nu').textContent=p.nome.split(' ')[0]; }
   const {data:e}=await sb.from('empresa').select('*').eq('id',1).maybeSingle();
   if(e){ emp=e; enm=e.nome||enm; document.getElementById('en').textContent=enm; document.getElementById('en-drawer').textContent=enm; if(e.logo_url) empLogoBase64=await carregarLogoBase64Vend(e.logo_url); }
@@ -1468,9 +1531,9 @@ async function gerarPosVendaPDF(pv){
     pid=session.user.id;
     const {data:p}=await sb.from('perfis').select('role,nome').eq('id',pid).single();
     if(p && p.role!=='master'){
-      const {data:v}=await sb.from('vendedoras').select('id,nome,comissao,ativo,meta_mensal,supermeta_mensal,bonus_meta,bonus_supermeta').eq('perfil_id',pid).single();
+      const {data:v}=await sb.from('vendedoras').select('id,nome,comissao,ativo,meta_mensal,supermeta_mensal,bonus_meta,bonus_supermeta,supervisora').eq('perfil_id',pid).single();
       if(v && v.ativo===false){ await sb.auth.signOut(); const er=document.getElementById('le'); er.textContent='Seu acesso está inativo. Fale com o administrador.'; er.style.display='block'; return; }
-      if(v){ vid=v.id; vnome=v.nome; vcomissao=Number(v.comissao||0); vmeta=Number(v.meta_mensal||0); vsuper=Number(v.supermeta_mensal||0); vbonusMeta=Number(v.bonus_meta||0); vbonusSuper=Number(v.bonus_supermeta||0); document.getElementById('nu').textContent=v.nome.split(' ')[0]; }
+      if(v){ vid=v.id; vnome=v.nome; vcomissao=Number(v.comissao||0); vmeta=Number(v.meta_mensal||0); vsuper=Number(v.supermeta_mensal||0); vbonusMeta=Number(v.bonus_meta||0); vbonusSuper=Number(v.bonus_supermeta||0); ehSupervisora=!!v.supervisora; document.getElementById('neq').style.display=ehSupervisora?'':'none'; document.getElementById('nu').textContent=v.nome.split(' ')[0]; }
       else { vnome=p.nome; document.getElementById('nu').textContent=p.nome.split(' ')[0]; }
       const {data:e}=await sb.from('empresa').select('*').eq('id',1).maybeSingle();
       if(e){ emp=e; enm=e.nome||enm; document.getElementById('en').textContent=enm; document.getElementById('en-drawer').textContent=enm; if(e.logo_url) empLogoBase64=await carregarLogoBase64Vend(e.logo_url); }
