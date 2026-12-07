@@ -611,7 +611,14 @@ async function cD(){
     {l:'Aguardando Entrega',v:aguardando.length,s:'ainda não entregues',c:'#B45309'},
     {l:'Comissão do Mês',v:fR(comissaoValor),s:vcomissao+'% sobre '+fR(recebido)+' em vendas entregues e pagas no mês selecionado',c:'#1E4D8C'}
   ].map(k=>`<div style="background:#fff;border-radius:12px;border:1.5px solid var(--borda);padding:14px;border-left:4px solid ${k.c}"><div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">${k.l}</div><div style="font-size:20px;font-weight:800">${k.v}</div><div style="font-size:11px;color:var(--sub);margin-top:3px">${k.s}</div></div>`).join('');
-  document.getElementById('uv').innerHTML=l.slice(0,5).map(v=>`<div class="vi"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><div><b>${v.cliente}</b><div style="font-size:11px;color:var(--sub)">${dataVendaBR(v)}</div></div><b style="color:var(--verde)">${fR(v.total)}</b></div><span class="badge" style="background:${CL[v.status]||'#DBEAFE'}">${LB[v.status]||v.status}</span></div>`).join('')||'<div style="text-align:center;color:var(--sub);padding:20px">Nenhuma venda</div>';
+  document.getElementById('uv').innerHTML=l.slice(0,5).map(v=>{
+    const cidade=[v.end_cidade,v.end_estado].filter(Boolean).join('/');
+    const itens=(v.itens||[]).map(i=>`<div>${Number(i.qtd)||1}x ${escV(i.nome)}</div>`).join('');
+    return `<div class="vi"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><div><b>${escV(v.cliente)}</b><div style="font-size:11px;color:var(--sub)">${dataVendaBR(v)}${v.pgto?' · '+escV(v.pgto):''}</div></div><b style="color:var(--verde)">${fR(v.total)}</b></div>
+      <div style="font-size:12px;color:var(--sub);margin-bottom:6px">📍 ${cidade?escV(cidade):'cidade não informada'}${v.previsao_iso?' · entrega '+new Date(v.previsao_iso+'T12:00:00').toLocaleDateString('pt-BR'):''}</div>
+      ${itens?`<div style="font-size:12.5px;line-height:1.5;margin-bottom:6px;padding:6px 8px;background:var(--fundo);border-radius:8px">${itens}</div>`:''}
+      <span class="badge" style="background:${CL[v.status]||'#DBEAFE'}">${LB[v.status]||v.status}</span></div>`;
+  }).join('')||'<div style="text-align:center;color:var(--sub);padding:20px">Nenhuma venda</div>';
 }
 async function cMV(){
   const {data:vs}=await sb.from('vendas').select('*').eq('perfil_vendedora_id',pid).order('criado_em',{ascending:false});
