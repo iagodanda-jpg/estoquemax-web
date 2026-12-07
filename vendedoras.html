@@ -513,7 +513,8 @@ async function renderCampanhasVend(){
   }
   box.innerHTML=cards.join('');
 }
-// Meta do mes em 2 etapas: primeiro a META; depois de bater, aparece a SUPERMETA. Cada uma com sua bonificacao em R$.
+// Meta do mes: a barra da META fica completa (com parabens) quando ela bate; ai aparece uma SEGUNDA barra, da SUPERMETA.
+// Cada meta tem sua bonificacao em R$.
 function renderMeta(ativas){
   const box=document.getElementById('meta-box'); if(!box) return;
   if(!(vmeta>0)){ box.innerHTML=''; return; }
@@ -525,39 +526,51 @@ function renderMeta(ativas){
   const vendidoAntes=vendido-vendidoHoje;
   const diasMes=new Date(hoje.getFullYear(),hoje.getMonth()+1,0).getDate();
   const diasRestantes=diasMes-hoje.getDate()+1;
-  const temSuper=vsuper>vmeta;
-  const metaBatida=vendido>=vmeta;
-  const superBatida=temSuper && vendido>=vsuper;
-  const concluido = temSuper ? superBatida : metaBatida;      // nada mais a perseguir
-  const emSuper = temSuper && metaBatida && !superBatida;     // meta batida: agora a supermeta
-  const alvo = emSuper ? vsuper : (temSuper && superBatida ? vsuper : vmeta);
-  const pctReal=vendido/alvo*100, pct=Math.min(100,pctReal);
   const ritmo=(hoje.getDate()/diasMes)*100;
-  const falta=Math.max(0,alvo-vendido);
-  const metaHoje=Math.max(0,(alvo-vendidoAntes)/diasRestantes);
-  const cor=pctReal>=100?'#1A7A4A':pctReal>=ritmo?'#22A05B':pctReal>=ritmo*0.7?'#F59E0B':'#DC2626';
-  const corBarra=emSuper?'#7C3AED':cor;
-  const bonusGanho=(metaBatida?vbonusMeta:0)+(superBatida?vbonusSuper:0);
-  const chip=(ok,ico,nome,valor,bonus)=>`<div style="flex:1;min-width:130px;border:1.5px solid ${ok?'#86EFAC':'var(--borda)'};background:${ok?'#F0FDF4':'#fff'};border-radius:10px;padding:7px 9px;font-size:11.5px">
-      <div style="font-weight:800;color:${ok?'#166534':'var(--txt)'}">${ok?'✔ ':''}${ico} ${nome}</div><div>${fR(valor)}</div>${bonus>0?`<div style="font-weight:700;color:${ok?'#166534':'#B45309'}">💰 bônus ${fR(bonus)}${ok?' conquistado!':''}</div>`:''}</div>`;
-  const titulo = concluido ? (temSuper?'🏆 Supermeta batida!':'🎯 Meta do mês') : (emSuper?'🚀 Supermeta do mês':'🎯 Meta do mês');
-  box.innerHTML=`<div class="ca" style="margin-bottom:14px">
-    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><b>${titulo}</b><span style="font-size:12px;color:var(--sub)">${fR(alvo)}</span></div>
-    ${(temSuper||vbonusMeta>0)?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${chip(metaBatida,'🎯','Meta',vmeta,vbonusMeta)}${temSuper?chip(superBatida,'🚀','Supermeta',vsuper,vbonusSuper):''}</div>`:''}
-    <div style="position:relative;background:#E5E7EB;border-radius:10px;height:22px;overflow:hidden">
-      <div style="width:${pct}%;height:100%;background:${corBarra};border-radius:10px;transition:width .4s"></div>
-      ${concluido?'':`<div title="Ritmo ideal para hoje" style="position:absolute;left:${Math.min(ritmo,100)}%;top:0;bottom:0;width:2px;background:#1A2540;opacity:.55"></div>`}
-      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:${pct>45?'#fff':'#1A2540'}">${pctReal.toFixed(0)}%</div>
-    </div>
-    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-top:6px"><span>Vendido: <b style="color:var(--txt)">${fR(vendido)}</b></span><span>${concluido?(temSuper?'Supermeta batida! 🏆':'Meta batida! 🎉'):'Falta: <b style="color:var(--txt)">'+fR(falta)+'</b>'}</span></div>
-    ${emSuper?`<div style="font-size:12px;font-weight:700;color:#166534;margin-top:6px">✅ Meta batida!${vbonusMeta>0?' Bônus de '+fR(vbonusMeta)+' garantido.':''} Agora vá para a supermeta${vbonusSuper>0?' e ganhe mais '+fR(vbonusSuper):''}!</div>`:''}
-    ${(concluido&&bonusGanho>0)?`<div style="font-size:13px;font-weight:800;color:#166534;margin-top:6px;background:#DCFCE7;border-radius:8px;padding:8px 10px">💰 Bonificação conquistada no mês: ${fR(bonusGanho)}</div>`:''}
-    ${concluido?'':`<div style="font-size:10.5px;color:var(--sub);margin-top:2px">A linha escura marca o ritmo ideal para hoje (dia ${hoje.getDate()} de ${diasMes}).</div>
-    <div style="background:var(--fundo);border-radius:10px;padding:10px 12px;margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px">
-      <div><div style="font-size:10.5px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:.4px">${emSuper?'Supermeta de hoje':'Meta de hoje'}</div><div style="font-size:18px;font-weight:800;color:var(--azul)">${fR(metaHoje)}</div><div style="font-size:11px;color:var(--sub)">${diasRestantes} dia(s) restante(s) no mês</div></div>
-      <div style="text-align:right"><div style="font-size:10.5px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:.4px">Vendido hoje</div><div style="font-size:18px;font-weight:800;color:${vendidoHoje>=metaHoje?'var(--verde)':'var(--txt)'}">${fR(vendidoHoje)}</div><div style="font-size:11px;color:var(--sub)">${vendidoHoje>=metaHoje?'meta do dia batida ✅':'faltam '+fR(Math.max(0,metaHoje-vendidoHoje))}</div></div>
-    </div>`}
-  </div>`;
+  const temSuper=vsuper>vmeta;
+  const metaBatida=vendido>=vmeta, superBatida=temSuper && vendido>=vsuper;
+  const corPorRitmo=p=>p>=100?'#1A7A4A':p>=ritmo?'#22A05B':p>=ritmo*0.7?'#F59E0B':'#DC2626';
+  // uma barra (meta ou supermeta); ativa = ainda em disputa (mostra ritmo e meta do dia)
+  const bloco=({titulo,alvo,cor,batida,textoParabens,bonus,rotuloDia,corCaixa})=>{
+    const pctReal=vendido/alvo*100, pct=Math.min(100,pctReal);
+    const falta=Math.max(0,alvo-vendido);
+    const metaHoje=Math.max(0,(alvo-vendidoAntes)/diasRestantes);
+    return `<div style="margin-bottom:4px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><b>${titulo}</b><span style="font-size:12px;color:var(--sub)">${fR(alvo)}</span></div>
+      <div style="position:relative;background:#E5E7EB;border-radius:10px;height:22px;overflow:hidden">
+        <div style="width:${pct}%;height:100%;background:${cor};border-radius:10px;transition:width .4s"></div>
+        ${batida?'':`<div title="Ritmo ideal para hoje" style="position:absolute;left:${Math.min(ritmo,100)}%;top:0;bottom:0;width:2px;background:#1A2540;opacity:.55"></div>`}
+        <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:${pct>45?'#fff':'#1A2540'}">${batida?'100%':pctReal.toFixed(0)+'%'}</div>
+      </div>
+      ${batida?`<div style="margin-top:8px;background:#DCFCE7;border:1.5px solid #86EFAC;border-radius:10px;padding:9px 11px;font-size:13px;font-weight:800;color:#166534">${textoParabens}${bonus>0?`<div style="font-weight:700;margin-top:3px">💰 Bonificação conquistada: ${fR(bonus)}</div>`:''}</div>`
+      :`<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-top:6px"><span>Vendido: <b style="color:var(--txt)">${fR(vendido)}</b></span><span>Falta: <b style="color:var(--txt)">${fR(falta)}</b></span></div>
+        ${bonus>0?`<div style="font-size:12px;font-weight:700;color:#B45309;margin-top:4px">💰 Bonificação ao bater: ${fR(bonus)}</div>`:''}
+        <div style="font-size:10.5px;color:var(--sub);margin-top:2px">A linha escura marca o ritmo ideal para hoje (dia ${hoje.getDate()} de ${diasMes}).</div>
+        <div style="background:${corCaixa||'var(--fundo)'};border-radius:10px;padding:10px 12px;margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div><div style="font-size:10.5px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:.4px">${rotuloDia}</div><div style="font-size:18px;font-weight:800;color:var(--azul)">${fR(metaHoje)}</div><div style="font-size:11px;color:var(--sub)">${diasRestantes} dia(s) restante(s) no mês</div></div>
+          <div style="text-align:right"><div style="font-size:10.5px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:.4px">Vendido hoje</div><div style="font-size:18px;font-weight:800;color:${vendidoHoje>=metaHoje?'var(--verde)':'var(--txt)'}">${fR(vendidoHoje)}</div><div style="font-size:11px;color:var(--sub)">${vendidoHoje>=metaHoje?'meta do dia batida ✅':'faltam '+fR(Math.max(0,metaHoje-vendidoHoje))}</div></div>
+        </div>`}
+    </div>`;
+  };
+  let html='';
+  // 1a barra: META (fica completa e verde quando bate)
+  html+=bloco({ titulo:'🎯 Meta do mês', alvo:vmeta, cor:metaBatida?'#1A7A4A':corPorRitmo(vendido/vmeta*100), batida:metaBatida,
+    textoParabens:'🎉 Parabéns! Você bateu a meta do mês!', bonus:vbonusMeta, rotuloDia:'Meta de hoje' });
+  // antes de bater a meta, so um aviso da supermeta que vem depois
+  if(temSuper && !metaBatida){
+    html+=`<div style="margin-top:12px;border:1.5px dashed #C4B5FD;background:#F5F3FF;border-radius:10px;padding:8px 10px;font-size:12px;color:#5B21B6">🚀 <b>Supermeta ${fR(vsuper)}</b>${vbonusSuper>0?' · bônus '+fR(vbonusSuper):''} — aparece aqui assim que você bater a meta!</div>`;
+  }
+  // 2a barra: SUPERMETA (so depois de bater a meta)
+  if(temSuper && metaBatida){
+    html+=`<div style="height:1.5px;background:var(--borda);margin:16px 0 14px"></div>`;
+    html+=bloco({ titulo:'🚀 Supermeta do mês', alvo:vsuper, cor:superBatida?'#1A7A4A':'#7C3AED', batida:superBatida,
+      textoParabens:'🏆 Parabéns! Você bateu a supermeta!', bonus:vbonusSuper, rotuloDia:'Supermeta de hoje', corCaixa:'#F5F3FF' });
+  }
+  const totalBonus=(metaBatida?vbonusMeta:0)+(superBatida?vbonusSuper:0);
+  if(totalBonus>0 && (superBatida || (!temSuper && metaBatida) ) && (vbonusMeta>0 && vbonusSuper>0)){
+    html+=`<div style="margin-top:12px;font-size:13px;font-weight:800;color:#166534;text-align:center">💰 Total de bonificações no mês: ${fR(totalBonus)}</div>`;
+  }
+  box.innerHTML=`<div class="ca" style="margin-bottom:14px">${html}</div>`;
 }
 // Entregas das vendas (so as do tipo entrega, nao canceladas) agrupadas por venda
 async function carregarEntregasDasVendas(vs){
