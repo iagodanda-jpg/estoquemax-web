@@ -1381,6 +1381,14 @@
           <div class="field"><label>🚀 Supermeta mensal (R$)</label><input id="nv-supermeta" type="number" min="0" step="100" placeholder="Ex: 40000 (maior que a meta)"></div>
           <div class="field"><label>🎁 Bonificação ao bater a supermeta (R$)</label><input id="nv-bonus-supermeta" type="number" min="0" step="10" placeholder="Ex: 500"></div>
         </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin:6px 0 8px;cursor:pointer"><input type="checkbox" id="nv-supervisora" onchange="toggleSupervisora()"> 🧑‍💼 Esta vendedora é <b>supervisora</b></label>
+        <div id="bloco-supervisora" style="display:none;background:#F5F3FF;border:1.5px solid #C4B5FD;border-radius:10px;padding:10px 12px;margin-bottom:8px">
+          <div class="field"><label>Comissão de supervisão (%) — sobre o que a equipe vende</label><input id="nv-sup-pct" type="number" min="0" max="100" step="0.1" placeholder="Ex: 1"></div>
+          <div class="field" style="margin-bottom:6px"><label>Quem ela supervisiona</label>
+            <select id="nv-sup-modo" onchange="toggleSupervisora()"><option value="todas">Todas as outras vendedoras (que têm comissão)</option><option value="escolher">Escolher as vendedoras</option></select></div>
+          <div id="nv-sup-lista" style="display:none;max-height:160px;overflow-y:auto;background:#fff;border-radius:8px;padding:6px 10px"></div>
+          <div style="font-size:11.5px;color:#5B21B6;margin-top:6px">Ela <b>continua</b> recebendo a comissão e a bonificação das vendas que ela mesma faz. A supervisão é <b>a mais</b>: % sobre a mesma base de comissão da equipe (vendas entregues e pagas no período).</div>
+        </div>
         <div style="font-size:11.5px;color:var(--sub);margin:-4px 0 8px">A <b>supermeta</b> é a 2ª meta: ela aparece para a vendedora depois que ela bate a 1ª. A bonificação de cada meta é em valor (R$).</div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
           <button class="btn btn-ghost btn-sm" onclick="limparFormVendedora()">Limpar</button>
@@ -2720,8 +2728,20 @@ async function salvarMov(){
 
 // ─── VENDEDORAS ───────────────────────────────────────────────────────────────
 function abrirModalVendedoras(){ editandoVendedora=null; limparFormVendedora(); renderListaVendedorasModal(); popularSelectVendedoras(); document.getElementById('modal-vendedoras').classList.add('open'); }
+// Supervisora: mostra/esconde o bloco e a lista de quem ela supervisiona
+function toggleSupervisora(selecionadas){
+  const on=document.getElementById('nv-supervisora').checked;
+  document.getElementById('bloco-supervisora').style.display=on?'block':'none';
+  const escolher=on && document.getElementById('nv-sup-modo').value==='escolher';
+  const lista=document.getElementById('nv-sup-lista'); lista.style.display=escolher?'block':'none';
+  if(escolher){
+    const marcadas=Array.isArray(selecionadas)?selecionadas:[...document.querySelectorAll('#nv-sup-lista input:checked')].map(c=>Number(c.value));
+    lista.innerHTML=vendedoras.filter(v=>v.id!==editandoVendedora).map(v=>`<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:3px 0;cursor:pointer"><input type="checkbox" value="${v.id}"${marcadas.includes(v.id)?' checked':''}> ${escH(v.nome)}${vendedoraAtiva(v)?'':' (inativa)'}</label>`).join('')||'<div style="color:var(--sub);font-size:12px">Nenhuma outra vendedora cadastrada.</div>';
+  }
+}
 function limparFormVendedora(){
-  ['nv-nome','nv-tel','nv-comissao','nv-email','nv-meta','nv-bonus-meta','nv-supermeta','nv-bonus-supermeta'].forEach(id=>document.getElementById(id).value=''); editandoVendedora=null;
+  ['nv-nome','nv-tel','nv-comissao','nv-email','nv-meta','nv-bonus-meta','nv-supermeta','nv-bonus-supermeta','nv-sup-pct'].forEach(id=>document.getElementById(id).value=''); editandoVendedora=null;
+  document.getElementById('nv-supervisora').checked=false; document.getElementById('nv-sup-modo').value='todas'; toggleSupervisora();
   const t=document.getElementById('form-vendedora-titulo'); if(t) t.textContent='Cadastrar Nova Vendedora';
   const b=document.getElementById('form-vendedora-box'); if(b){ b.style.boxShadow=''; b.style.background='var(--fundo)'; }
 }
@@ -2729,7 +2749,13 @@ async function salvarVendedora(){
   const nome=document.getElementById('nv-nome').value.trim();
   if(!nome){ alert('Informe o nome da vendedora.'); return; }
   const obj={nome,tel:document.getElementById('nv-tel').value,comissao:Number(document.getElementById('nv-comissao').value)||0,email:document.getElementById('nv-email').value,meta_mensal:Number(document.getElementById('nv-meta').value)||0,
-    bonus_meta:Number(document.getElementById('nv-bonus-meta').value)||0, supermeta_mensal:Number(document.getElementById('nv-supermeta').value)||0, bonus_supermeta:Number(document.getElementById('nv-bonus-supermeta').value)||0};
+    bonus_meta:Number(document.getElementById('nv-bonus-meta').value)||0, supermeta_mensal:Number(document.getElementById('nv-supermeta').value)||0, bonus_supermeta:Number(document.getElementById('nv-bonus-supermeta').value)||0,
+    supervisora:document.getElementById('nv-supervisora').checked, supervisao_pct:Number(document.getElementById('nv-sup-pct').value)||0,
+    supervisiona:(document.getElementById('nv-supervisora').checked && document.getElementById('nv-sup-modo').value==='escolher') ? [...document.querySelectorAll('#nv-sup-lista input:checked')].map(c=>Number(c.value)) : []};
+  if(obj.supervisora && !(obj.supervisao_pct>0)){ alert('Informe a comissão de supervisão (%) da supervisora.'); return; }
+  if(obj.supervisora && obj.supervisao_pct>100){ alert('A comissão de supervisão não pode passar de 100%.'); return; }
+  if(obj.supervisora && document.getElementById('nv-sup-modo').value==='escolher' && !obj.supervisiona.length){ alert('Marque pelo menos uma vendedora que ela supervisiona, ou escolha "Todas as outras vendedoras".'); return; }
+  if(!obj.supervisora){ obj.supervisao_pct=0; obj.supervisiona=[]; }
   if(obj.supermeta_mensal>0 && !(obj.meta_mensal>0)){ alert('Para ter supermeta, informe primeiro a meta mensal.'); return; }
   if(obj.supermeta_mensal>0 && obj.supermeta_mensal<=obj.meta_mensal){ alert('A supermeta ('+fmtR(obj.supermeta_mensal)+') precisa ser MAIOR que a meta ('+fmtR(obj.meta_mensal)+').'); return; }
   if(obj.supermeta_mensal===0 && obj.bonus_supermeta>0){ alert('Informe o valor da supermeta para cadastrar a bonificação dela.'); return; }
@@ -2755,6 +2781,11 @@ function editarVendedoraModal(id){
   document.getElementById('nv-bonus-meta').value=v.bonus_meta||'';
   document.getElementById('nv-supermeta').value=v.supermeta_mensal||'';
   document.getElementById('nv-bonus-supermeta').value=v.bonus_supermeta||'';
+  document.getElementById('nv-supervisora').checked=!!v.supervisora;
+  document.getElementById('nv-sup-pct').value=v.supervisao_pct||'';
+  const supIds=Array.isArray(v.supervisiona)?v.supervisiona:[];
+  document.getElementById('nv-sup-modo').value=supIds.length?'escolher':'todas';
+  toggleSupervisora(supIds);
   document.getElementById('nv-email').value=v.email||'';
   // o formulario fica no topo do modal e a lista abaixo: leva a tela ate ele e destaca
   document.getElementById('form-vendedora-titulo').textContent='Editando: '+v.nome;
@@ -2776,7 +2807,7 @@ function renderListaVendedorasModal(){
   el.innerHTML=vendedoras.slice().sort((a,b)=>(vendedoraAtiva(b)-vendedoraAtiva(a))||a.nome.localeCompare(b.nome)).map(v=>`
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:${vendedoraAtiva(v)?'#fff':'#F3F4F6'};border:1.5px solid var(--borda);border-radius:8px;margin-bottom:8px;gap:10px;flex-wrap:wrap;${vendedoraAtiva(v)?'':'opacity:.75'}">
       <div><div style="font-weight:700">${v.nome}${vendedoraAtiva(v)?'':' <span class="badge badge-cinza">Inativa</span>'}</div>
-      <div style="font-size:12px;color:var(--sub)">${v.tel||''}${v.email?' · '+v.email:''} · Comissão: <b>${v.comissao}%</b>${v.meta_mensal>0?' · Meta: <b>'+fmtR(v.meta_mensal)+'</b>'+(v.bonus_meta>0?' (bônus '+fmtR(v.bonus_meta)+')':''):''}${v.supermeta_mensal>0?' · 🚀 Supermeta: <b>'+fmtR(v.supermeta_mensal)+'</b>'+(v.bonus_supermeta>0?' (bônus '+fmtR(v.bonus_supermeta)+')':''):''}</div></div>
+      <div style="font-size:12px;color:var(--sub)">${v.tel||''}${v.email?' · '+v.email:''} · Comissão: <b>${v.comissao}%</b>${v.meta_mensal>0?' · Meta: <b>'+fmtR(v.meta_mensal)+'</b>'+(v.bonus_meta>0?' (bônus '+fmtR(v.bonus_meta)+')':''):''}${v.supervisora?' · <span class="badge badge-azul">🧑‍💼 Supervisora '+(v.supervisao_pct||0)+'%</span>':''}${v.supermeta_mensal>0?' · 🚀 Supermeta: <b>'+fmtR(v.supermeta_mensal)+'</b>'+(v.bonus_supermeta>0?' (bônus '+fmtR(v.bonus_supermeta)+')':''):''}</div></div>
       <div style="display:flex;gap:6px;flex-shrink:0;align-items:center">
         ${v.perfil_id?`<span class="badge badge-verde">Login ativo</span><button class="btn btn-sm btn-ghost" onclick="alterarAcessoVendedora(${v.id})">Alterar acesso</button>`:`<button class="btn btn-sm" style="background:#DBEAFE;color:#1E40AF;border:1px solid #93C5FD" onclick="criarAcessoVendedora(${v.id})">Criar acesso</button>`}
         <button class="btn btn-sm" style="background:#EDE9FE;color:#5B21B6;border:1.5px solid #C4B5FD" onclick="editarVendedoraModal(${v.id});document.getElementById('nv-meta').focus()">Metas</button>
@@ -4795,6 +4826,19 @@ function bonusDaVendedora(vend, ini, fim){
   }
   return res;
 }
+// Supervisao: % da supervisora sobre a base de comissao da equipe (mesmo periodo e mesmo criterio - entrega ou recebimento).
+// Equipe = as vendedoras escolhidas; se nenhuma foi escolhida, todas as outras com comissao (que nao sejam supervisoras).
+function supervisaoDaVendedora(sup, ini, fim){
+  const pct=Number(sup.supervisao_pct)||0;
+  const res={pct, base:0, valor:0, equipe:[]};
+  if(!sup.supervisora || !(pct>0)) return res;
+  const ids=Array.isArray(sup.supervisiona)?sup.supervisiona.map(Number):[];
+  const equipe=vendedoras.filter(v=>v.id!==sup.id && !v.supervisora && (ids.length?ids.includes(v.id):Number(v.comissao)>0));
+  res.equipe=equipe.map(v=>({nome:v.nome, base:comissaoDaVendedora(v,ini,fim).base})).filter(x=>x.base>0);
+  res.base=res.equipe.reduce((a,x)=>a+x.base,0);
+  res.valor=res.base*pct/100;
+  return res;
+}
 // Valor por extenso em reais (ex.: 1234.5 -> "mil, duzentos e trinta e quatro reais e cinquenta centavos")
 function extensoBR(valor){
   const un=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'];
@@ -5006,20 +5050,21 @@ function exportarPDF(tipo) {
     const filtro = document.getElementById('pdf-comissao-vendedora').value||'';
     const comDocs = tipo==='comissoes_docs';
     const lblPer = labelPeriodoTexto();
-    const rows = vendedoras.filter(vd=>(!filtro||String(vd.id)===filtro) && (Number(vd.comissao)>0 || Number(vd.bonus_meta)>0 || Number(vd.bonus_supermeta)>0)).map(vd=>{
+    const rows = vendedoras.filter(vd=>(!filtro||String(vd.id)===filtro) && (Number(vd.comissao)>0 || Number(vd.bonus_meta)>0 || Number(vd.bonus_supermeta)>0 || (vd.supervisora && Number(vd.supervisao_pct)>0))).map(vd=>{
       const c = comissaoDaVendedora(vd,pIni,pFim);
       const b = bonusDaVendedora(vd,pIni,pFim);
+      const sp = supervisaoDaVendedora(vd,pIni,pFim);
       const feitas = filtrarPorPeriodo(vendas.filter(v=>v.vendedoraId==vd.id && v.status!=='cancelado'),'dataISO',pIni,pFim);
-      return {vd, c, b, qtdFeitas:feitas.length, vendido:feitas.reduce((a,v)=>a+v.total,0), aReceber:feitas.filter(v=>v.pgtoRecebido!=='sim').reduce((a,v)=>a+v.total,0)};
-    }).filter(r=>r.qtdFeitas>0 || r.c.base>0 || r.b.valor>0).sort((a,b)=>(b.c.valor+b.b.valor)-(a.c.valor+a.b.valor));
+      return {vd, c, b, sp, qtdFeitas:feitas.length, vendido:feitas.reduce((a,v)=>a+v.total,0), aReceber:feitas.filter(v=>v.pgtoRecebido!=='sim').reduce((a,v)=>a+v.total,0)};
+    }).filter(r=>r.qtdFeitas>0 || r.c.base>0 || r.b.valor>0 || r.sp.valor>0).sort((a,b)=>(b.c.valor+b.b.valor+b.sp.valor)-(a.c.valor+a.b.valor+a.sp.valor));
     if(!rows.length){ alert('Nenhuma comissão encontrada no período selecionado.'); return; }
     let y = cabecalho('Consolidado de Comissões das Vendedoras', 'Comissão = % sobre as '+lblBaseComissao(), [30,77,140]);
-    const totComissao = rows.reduce((a,r)=>a+r.c.valor,0), totBase = rows.reduce((a,r)=>a+r.c.base,0), totBonus = rows.reduce((a,r)=>a+r.b.valor,0);
+    const totComissao = rows.reduce((a,r)=>a+r.c.valor,0), totBase = rows.reduce((a,r)=>a+r.c.base,0), totBonus = rows.reduce((a,r)=>a+r.b.valor,0), totSup = rows.reduce((a,r)=>a+r.sp.valor,0);
     doc.autoTable({ startY:y, margin:{left:14,right:14},
-      head:[['Vendedora','%','Vendas feitas','Vendido',modoComissao()==='entrega'?'Base: entregues e pagas':'Base: recebido','A receber (do período)','Comissão','Bonificação (metas)','TOTAL A PAGAR']],
-      body: rows.map(r=>[r.vd.nome, (Number(r.vd.comissao)||0)+'%', String(r.qtdFeitas), fmtR(r.vendido), fmtR(r.c.base), fmtR(r.aReceber), fmtR(r.c.valor), {content:r.b.valor>0?fmtR(r.b.valor):'—',styles:{fontStyle:r.b.valor>0?'bold':'normal',textColor:r.b.valor>0?[180,83,9]:[156,163,175]}}, {content:fmtR(r.c.valor+r.b.valor),styles:{fontStyle:'bold',textColor:[26,122,74]}}]),
-      foot:[['TOTAL','','','', fmtR(totBase),'', fmtR(totComissao), fmtR(totBonus), fmtR(totComissao+totBonus)]],
-      styles:{fontSize:7.5,cellPadding:2.5}, headStyles:{fillColor:[30,77,140],textColor:255,fontStyle:'bold'},
+      head:[['Vendedora','%','Vendas feitas','Vendido',modoComissao()==='entrega'?'Base: entregues e pagas':'Base: recebido','A receber (do período)','Comissão','Supervisão','Bonificação (metas)','TOTAL A PAGAR']],
+      body: rows.map(r=>[r.vd.nome, (Number(r.vd.comissao)||0)+'%', String(r.qtdFeitas), fmtR(r.vendido), fmtR(r.c.base), fmtR(r.aReceber), fmtR(r.c.valor), {content:r.sp.valor>0?fmtR(r.sp.valor):'—',styles:{fontStyle:r.sp.valor>0?'bold':'normal',textColor:r.sp.valor>0?[91,33,182]:[156,163,175]}}, {content:r.b.valor>0?fmtR(r.b.valor):'—',styles:{fontStyle:r.b.valor>0?'bold':'normal',textColor:r.b.valor>0?[180,83,9]:[156,163,175]}}, {content:fmtR(r.c.valor+r.sp.valor+r.b.valor),styles:{fontStyle:'bold',textColor:[26,122,74]}}]),
+      foot:[['TOTAL','','','', fmtR(totBase),'', fmtR(totComissao), fmtR(totSup), fmtR(totBonus), fmtR(totComissao+totSup+totBonus)]],
+      styles:{fontSize:7,cellPadding:2}, headStyles:{fillColor:[30,77,140],textColor:255,fontStyle:'bold'},
       footStyles:{fillColor:[240,244,248],textColor:[30,40,64],fontStyle:'bold'}, alternateRowStyles:{fillColor:[248,250,252]} });
     y = doc.lastAutoTable.finalY + 6;
     const modoC = modoComissao();
@@ -5034,6 +5079,7 @@ function exportarPDF(tipo) {
       +(semData?' '+semData+' venda(s) antiga(s) recebida(s) não têm a data do recebimento registrada: nelas foi usada a data da venda.':'')
       +(presumidas.length?' * '+presumidas.length+' venda(s) ('+presumidas.map(v=>'#'+v.id).join(', ')+') estão só "agendadas" em Entregas, sem baixa como Entregue; foram contadas como entregues na data agendada. Confira e dê a baixa para regularizar.':'')
       +(entreguesSemPgto.length?' ATENÇÃO: '+entreguesSemPgto.length+' venda(s) entregue(s) no período ('+fmtR(entreguesSemPgto.reduce((a,v)=>a+v.total,0))+') ainda estão SEM pagamento recebido e por isso não entram na comissão.':'')
+      +(rows.some(r=>r.sp.valor>0)?' SUPERVISÃO: '+rows.filter(r=>r.sp.valor>0).map(r=>r.vd.nome+' recebe '+r.sp.pct+'% sobre '+fmtR(r.sp.base)+' (mesma base de comissão da equipe: '+r.sp.equipe.map(x=>x.nome+' '+fmtR(x.base)).join(', ')+')').join('; ')+'. Vale além da comissão e da bonificação das vendas dela.':'')
       +' BONIFICAÇÃO: é paga quando o total VENDIDO no mês (vendas feitas, sem canceladas) atinge a meta e/ou a supermeta da vendedora, em valor fixo (R$) cadastrado para cada meta. Só entram meses COMPLETOS dentro do período.'
       +(rows.some(r=>r.b.meses.some(x=>x.valor>0))?' Conquistadas: '+rows.filter(r=>r.b.valor>0).map(r=>r.vd.nome+' ('+r.b.meses.filter(x=>x.valor>0).map(x=>x.rotulo+': vendeu '+fmtR(x.vendido)+(x.bateuMeta?' – meta '+fmtR(x.bm):'')+(x.bateuSuper?' + supermeta '+fmtR(x.bs):'')).join('; ')+')').join('; ')+'.':' Nenhuma bonificação conquistada no período.')
       +(()=>{ const p=[...new Set(rows.filter(r=>Number(r.vd.meta_mensal)>0).flatMap(r=>r.b.parciais))]; return p.length?' Meses parciais ou em andamento (não entram no cálculo da bonificação): '+p.join(', ')+'.':''; })(), W-28);
@@ -5041,8 +5087,8 @@ function exportarPDF(tipo) {
     if(comDocs){
       const dataTxt = new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'});
       const periodoTxt = (pIni||pFim) ? 'de '+fmtDataBR(pIni||'')+' a '+fmtDataBR(pFim||hojeISO()) : 'todo o período registrado no sistema';
-      rows.filter(r=>(r.c.valor+r.b.valor)>0).forEach(r=>{
-        const totalPagar=r.c.valor+r.b.valor;
+      rows.filter(r=>(r.c.valor+r.b.valor+r.sp.valor)>0).forEach(r=>{
+        const totalPagar=r.c.valor+r.b.valor+r.sp.valor;
         const f = funcionarioDaVendedora(r.vd);
         const nomeCompleto = (f&&f.nome)||r.vd.nome;
         doc.addPage();
@@ -5052,14 +5098,16 @@ function exportarPDF(tipo) {
         par('CONTRATANTE: '+nomeEmpresaPDF()+(empresa.cnpj?', CNPJ '+empresa.cnpj:'')+(empresa.end?', com sede em '+empresa.end:'')+'.');
         par('PRESTADOR(A): '+nomeCompleto+', CPF nº ______________________________'+(f&&f.chave_pix?', chave PIX '+f.chave_pix:'')+'.');
         par('Pelo presente recibo, o(a) PRESTADOR(A) declara que prestou à CONTRATANTE, de forma autônoma, serviços de venda e intermediação de produtos no período '+periodoTxt+(r.c.lista.length?', tendo a CONTRATANTE, nesse período, '+(modoC==='entrega'?'entregue e recebido o pagamento de ':'recebido pagamentos de ')+r.c.lista.length+' venda(s) por ele(a) realizada(s), no valor total de '+fmtR(r.c.base)+', conforme relação anexa.':'.'));
-        par(r.b.valor>0
-          ? 'Pelos serviços prestados, o(a) PRESTADOR(A) faz jus à remuneração de '+r.c.pct+'% (comissão) sobre o valor das vendas'+(r.c.lista.length?'':' (nenhuma no período)')+', no total de '+fmtR(r.c.valor)+', e à bonificação por meta de vendas atingida, no total de '+fmtR(r.b.valor)+', perfazendo '+fmtR(totalPagar)+' ('+extensoBR(totalPagar)+'), que declara receber nesta data, dando à CONTRATANTE plena, geral e irrevogável quitação quanto aos serviços e ao período acima descritos, para nada mais reclamar a qualquer título.'
+        par((r.b.valor>0 || r.sp.valor>0)
+          ? 'Pelos serviços prestados, o(a) PRESTADOR(A) faz jus à remuneração de '+r.c.pct+'% (comissão) sobre o valor das vendas'+(r.c.lista.length?'':' (nenhuma no período)')+', no total de '+fmtR(r.c.valor)+(r.sp.valor>0?', à comissão de supervisão de '+r.sp.pct+'% sobre '+fmtR(r.sp.base)+' vendidos pela equipe, no total de '+fmtR(r.sp.valor):'')+(r.b.valor>0?', e à bonificação por meta de vendas atingida, no total de '+fmtR(r.b.valor):'')+', perfazendo '+fmtR(totalPagar)+' ('+extensoBR(totalPagar)+'), que declara receber nesta data, dando à CONTRATANTE plena, geral e irrevogável quitação quanto aos serviços e ao período acima descritos, para nada mais reclamar a qualquer título.'
           : 'Pelos serviços prestados, o(a) PRESTADOR(A) faz jus à remuneração de '+r.c.pct+'% (comissão) sobre o valor recebido, no total de '+fmtR(r.c.valor)+' ('+extensoBR(r.c.valor)+'), que declara receber nesta data, dando à CONTRATANTE plena, geral e irrevogável quitação quanto aos serviços e ao período acima descritos, para nada mais reclamar a qualquer título.');
         yy+=2;
         doc.autoTable({ startY:yy, margin:{left:14,right:14}, theme:'grid', body:[
           ['Período', periodoTxt], ['Pagamentos recebidos (base)', fmtR(r.c.base)+' · '+r.c.lista.length+' venda(s)'],
           ['Percentual de comissão', r.c.pct+'%'], ['Valor da comissão', {content:fmtR(r.c.valor)+'  ('+extensoBR(r.c.valor)+')',styles:{fontStyle:'bold'}}],
-          ...(r.b.valor>0?[['Bonificação por meta', {content:fmtR(r.b.valor)+'  ('+r.b.meses.filter(x=>x.valor>0).map(x=>x.rotulo+(x.bateuMeta?' meta':'')+(x.bateuSuper?' + supermeta':'')).join('; ')+')',styles:{fontStyle:'bold'}}],['TOTAL A RECEBER', {content:fmtR(totalPagar)+'  ('+extensoBR(totalPagar)+')',styles:{fontStyle:'bold',textColor:[26,122,74]}}]]:[])],
+          ...(r.sp.valor>0?[['Comissão de supervisão', {content:fmtR(r.sp.valor)+'  ('+r.sp.pct+'% sobre '+fmtR(r.sp.base)+' da equipe)',styles:{fontStyle:'bold'}}]]:[]),
+          ...(r.b.valor>0?[['Bonificação por meta', {content:fmtR(r.b.valor)+'  ('+r.b.meses.filter(x=>x.valor>0).map(x=>x.rotulo+(x.bateuMeta?' meta':'')+(x.bateuSuper?' + supermeta':'')).join('; ')+')',styles:{fontStyle:'bold'}}],]:[]),
+          ...((r.b.valor>0||r.sp.valor>0)?[['TOTAL A RECEBER', {content:fmtR(totalPagar)+'  ('+extensoBR(totalPagar)+')',styles:{fontStyle:'bold',textColor:[26,122,74]}}]]:[])],
           styles:{fontSize:9.5,cellPadding:3}, columnStyles:{0:{fontStyle:'bold',fillColor:[240,244,248],cellWidth:56}} });
         yy = doc.lastAutoTable.finalY + 14;
         doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(30,40,64);
@@ -5086,8 +5134,20 @@ function exportarPDF(tipo) {
           doc.text('* Entrega só agendada no sistema (sem baixa como Entregue): considerada entregue na data agendada.', 14, doc.lastAutoTable.finalY+5);
         }
         }
+        if(r.sp.valor>0){
+          let ys = r.c.lista.length ? doc.lastAutoTable.finalY+14 : yy;
+          if(ys>240){ doc.addPage(); ys=20; }
+          doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(30,40,64);
+          doc.text('Anexo - comissão de supervisão (base da equipe)', 14, ys); ys+=3;
+          doc.autoTable({ startY:ys, margin:{left:14,right:14},
+            head:[['Vendedora supervisionada','Base de comissão no período','Supervisão ('+r.sp.pct+'%)']],
+            body:r.sp.equipe.map(x=>[x.nome, fmtR(x.base), fmtR(x.base*r.sp.pct/100)]),
+            foot:[['Total', fmtR(r.sp.base), fmtR(r.sp.valor)]],
+            styles:{fontSize:8.5,cellPadding:2.5}, headStyles:{fillColor:[91,33,182],textColor:255,fontStyle:'bold'},
+            footStyles:{fillColor:[240,244,248],textColor:[30,40,64],fontStyle:'bold'}, alternateRowStyles:{fillColor:[245,243,255]} });
+        }
         if(r.b.valor>0){
-          let yb = r.c.lista.length ? doc.lastAutoTable.finalY+14 : yy;
+          let yb = (r.c.lista.length||r.sp.valor>0) ? doc.lastAutoTable.finalY+14 : yy;
           if(yb>240){ doc.addPage(); yb=20; }
           doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(30,40,64);
           doc.text('Anexo - bonificação por meta de vendas', 14, yb); yb+=3;
