@@ -4770,6 +4770,31 @@ function comissaoDaVendedora(vend, ini, fim, modo){
   const base=lista.reduce((a,v)=>a+v.total,0), pct=Number(vend.comissao)||0;
   return {lista,base,pct,valor:base*pct/100};
 }
+// Bonificacao por meta: para cada MES COMPLETO dentro do periodo, se o total vendido no mes (vendas feitas, sem canceladas)
+// bateu a meta e/ou a supermeta da vendedora, soma a bonificacao em R$ cadastrada. Meses parciais/em andamento nao entram.
+function bonusDaVendedora(vend, ini, fim){
+  const meta=Number(vend.meta_mensal)||0, sup=Number(vend.supermeta_mensal)||0, bm=Number(vend.bonus_meta)||0, bs=Number(vend.bonus_supermeta)||0;
+  const res={valor:0, meses:[], parciais:[]};
+  if(!(meta>0)) return res;
+  const todas=vendas.filter(v=>v.vendedoraId==vend.id && v.status!=='cancelado' && v.dataISO);
+  const inicio = ini || (todas.map(v=>v.dataISO).sort()[0]) ; if(!inicio) return res;
+  const fimEf = fim || hojeISO();
+  let a=Number(inicio.slice(0,4)), m=Number(inicio.slice(5,7));
+  const fa=Number(fimEf.slice(0,4)), fm=Number(fimEf.slice(5,7));
+  while(a<fa || (a===fa && m<=fm)){
+    const mm=String(m).padStart(2,'0'), prim=a+'-'+mm+'-01', ult=a+'-'+mm+'-'+String(new Date(a,m,0).getDate()).padStart(2,'0');
+    const rotulo=mm+'/'+a;
+    if(prim>=inicio && ult<=fimEf){
+      const vendido=todas.filter(v=>v.dataISO.slice(0,7)===a+'-'+mm).reduce((x,v)=>x+v.total,0);
+      const bateuMeta=vendido>=meta, bateuSuper=sup>meta && vendido>=sup;
+      const valor=(bateuMeta?bm:0)+(bateuSuper?bs:0);
+      if(vendido>0 || valor>0) res.meses.push({rotulo,vendido,meta,sup:sup>meta?sup:0,bateuMeta,bateuSuper,bm:bateuMeta?bm:0,bs:bateuSuper?bs:0,valor});
+      res.valor+=valor;
+    } else res.parciais.push(rotulo);
+    m++; if(m>12){ m=1; a++; }
+  }
+  return res;
+}
 // Valor por extenso em reais (ex.: 1234.5 -> "mil, duzentos e trinta e quatro reais e cinquenta centavos")
 function extensoBR(valor){
   const un=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'];
@@ -4981,19 +5006,20 @@ function exportarPDF(tipo) {
     const filtro = document.getElementById('pdf-comissao-vendedora').value||'';
     const comDocs = tipo==='comissoes_docs';
     const lblPer = labelPeriodoTexto();
-    const rows = vendedoras.filter(vd=>(!filtro||String(vd.id)===filtro) && Number(vd.comissao)>0).map(vd=>{
+    const rows = vendedoras.filter(vd=>(!filtro||String(vd.id)===filtro) && (Number(vd.comissao)>0 || Number(vd.bonus_meta)>0 || Number(vd.bonus_supermeta)>0)).map(vd=>{
       const c = comissaoDaVendedora(vd,pIni,pFim);
+      const b = bonusDaVendedora(vd,pIni,pFim);
       const feitas = filtrarPorPeriodo(vendas.filter(v=>v.vendedoraId==vd.id && v.status!=='cancelado'),'dataISO',pIni,pFim);
-      return {vd, c, qtdFeitas:feitas.length, vendido:feitas.reduce((a,v)=>a+v.total,0), aReceber:feitas.filter(v=>v.pgtoRecebido!=='sim').reduce((a,v)=>a+v.total,0)};
-    }).filter(r=>r.qtdFeitas>0 || r.c.base>0).sort((a,b)=>b.c.valor-a.c.valor);
+      return {vd, c, b, qtdFeitas:feitas.length, vendido:feitas.reduce((a,v)=>a+v.total,0), aReceber:feitas.filter(v=>v.pgtoRecebido!=='sim').reduce((a,v)=>a+v.total,0)};
+    }).filter(r=>r.qtdFeitas>0 || r.c.base>0 || r.b.valor>0).sort((a,b)=>(b.c.valor+b.b.valor)-(a.c.valor+a.b.valor));
     if(!rows.length){ alert('Nenhuma comissão encontrada no período selecionado.'); return; }
     let y = cabecalho('Consolidado de Comissões das Vendedoras', 'Comissão = % sobre as '+lblBaseComissao(), [30,77,140]);
-    const totComissao = rows.reduce((a,r)=>a+r.c.valor,0), totBase = rows.reduce((a,r)=>a+r.c.base,0);
+    const totComissao = rows.reduce((a,r)=>a+r.c.valor,0), totBase = rows.reduce((a,r)=>a+r.c.base,0), totBonus = rows.reduce((a,r)=>a+r.b.valor,0);
     doc.autoTable({ startY:y, margin:{left:14,right:14},
-      head:[['Vendedora','%','Vendas feitas no período','Vendido',modoComissao()==='entrega'?'Base: entregues e pagas no período':'Base: recebido no período','A receber (do período)','Comissão a pagar']],
-      body: rows.map(r=>[r.vd.nome, (Number(r.vd.comissao)||0)+'%', String(r.qtdFeitas), fmtR(r.vendido), fmtR(r.c.base), fmtR(r.aReceber), {content:fmtR(r.c.valor),styles:{fontStyle:'bold',textColor:[26,122,74]}}]),
-      foot:[['TOTAL','','','', fmtR(totBase),'', fmtR(totComissao)]],
-      styles:{fontSize:8.5,cellPadding:3}, headStyles:{fillColor:[30,77,140],textColor:255,fontStyle:'bold'},
+      head:[['Vendedora','%','Vendas feitas','Vendido',modoComissao()==='entrega'?'Base: entregues e pagas':'Base: recebido','A receber (do período)','Comissão','Bonificação (metas)','TOTAL A PAGAR']],
+      body: rows.map(r=>[r.vd.nome, (Number(r.vd.comissao)||0)+'%', String(r.qtdFeitas), fmtR(r.vendido), fmtR(r.c.base), fmtR(r.aReceber), fmtR(r.c.valor), {content:r.b.valor>0?fmtR(r.b.valor):'—',styles:{fontStyle:r.b.valor>0?'bold':'normal',textColor:r.b.valor>0?[180,83,9]:[156,163,175]}}, {content:fmtR(r.c.valor+r.b.valor),styles:{fontStyle:'bold',textColor:[26,122,74]}}]),
+      foot:[['TOTAL','','','', fmtR(totBase),'', fmtR(totComissao), fmtR(totBonus), fmtR(totComissao+totBonus)]],
+      styles:{fontSize:7.5,cellPadding:2.5}, headStyles:{fillColor:[30,77,140],textColor:255,fontStyle:'bold'},
       footStyles:{fillColor:[240,244,248],textColor:[30,40,64],fontStyle:'bold'}, alternateRowStyles:{fillColor:[248,250,252]} });
     y = doc.lastAutoTable.finalY + 6;
     const modoC = modoComissao();
@@ -5007,12 +5033,16 @@ function exportarPDF(tipo) {
       : 'A comissão é calculada sobre o valor das vendas cujo pagamento foi marcado como recebido dentro do período (data do recebimento), mesmo que a venda tenha sido feita em outro mês. Canceladas não entram.')
       +(semData?' '+semData+' venda(s) antiga(s) recebida(s) não têm a data do recebimento registrada: nelas foi usada a data da venda.':'')
       +(presumidas.length?' * '+presumidas.length+' venda(s) ('+presumidas.map(v=>'#'+v.id).join(', ')+') estão só "agendadas" em Entregas, sem baixa como Entregue; foram contadas como entregues na data agendada. Confira e dê a baixa para regularizar.':'')
-      +(entreguesSemPgto.length?' ATENÇÃO: '+entreguesSemPgto.length+' venda(s) entregue(s) no período ('+fmtR(entreguesSemPgto.reduce((a,v)=>a+v.total,0))+') ainda estão SEM pagamento recebido e por isso não entram na comissão.':''), W-28);
+      +(entreguesSemPgto.length?' ATENÇÃO: '+entreguesSemPgto.length+' venda(s) entregue(s) no período ('+fmtR(entreguesSemPgto.reduce((a,v)=>a+v.total,0))+') ainda estão SEM pagamento recebido e por isso não entram na comissão.':'')
+      +' BONIFICAÇÃO: é paga quando o total VENDIDO no mês (vendas feitas, sem canceladas) atinge a meta e/ou a supermeta da vendedora, em valor fixo (R$) cadastrado para cada meta. Só entram meses COMPLETOS dentro do período.'
+      +(rows.some(r=>r.b.meses.some(x=>x.valor>0))?' Conquistadas: '+rows.filter(r=>r.b.valor>0).map(r=>r.vd.nome+' ('+r.b.meses.filter(x=>x.valor>0).map(x=>x.rotulo+': vendeu '+fmtR(x.vendido)+(x.bateuMeta?' – meta '+fmtR(x.bm):'')+(x.bateuSuper?' + supermeta '+fmtR(x.bs):'')).join('; ')+')').join('; ')+'.':' Nenhuma bonificação conquistada no período.')
+      +(()=>{ const p=[...new Set(rows.filter(r=>Number(r.vd.meta_mensal)>0).flatMap(r=>r.b.parciais))]; return p.length?' Meses parciais ou em andamento (não entram no cálculo da bonificação): '+p.join(', ')+'.':''; })(), W-28);
     doc.text(obs, 14, y);
     if(comDocs){
       const dataTxt = new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'});
       const periodoTxt = (pIni||pFim) ? 'de '+fmtDataBR(pIni||'')+' a '+fmtDataBR(pFim||hojeISO()) : 'todo o período registrado no sistema';
-      rows.filter(r=>r.c.valor>0).forEach(r=>{
+      rows.filter(r=>(r.c.valor+r.b.valor)>0).forEach(r=>{
+        const totalPagar=r.c.valor+r.b.valor;
         const f = funcionarioDaVendedora(r.vd);
         const nomeCompleto = (f&&f.nome)||r.vd.nome;
         doc.addPage();
@@ -5021,12 +5051,15 @@ function exportarPDF(tipo) {
         doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(30,40,64);
         par('CONTRATANTE: '+nomeEmpresaPDF()+(empresa.cnpj?', CNPJ '+empresa.cnpj:'')+(empresa.end?', com sede em '+empresa.end:'')+'.');
         par('PRESTADOR(A): '+nomeCompleto+', CPF nº ______________________________'+(f&&f.chave_pix?', chave PIX '+f.chave_pix:'')+'.');
-        par('Pelo presente recibo, o(a) PRESTADOR(A) declara que prestou à CONTRATANTE, de forma autônoma, serviços de venda e intermediação de produtos no período '+periodoTxt+', tendo a CONTRATANTE, nesse período, '+(modoC==='entrega'?'entregue e recebido o pagamento de ':'recebido pagamentos de ')+r.c.lista.length+' venda(s) por ele(a) realizada(s), no valor total de '+fmtR(r.c.base)+', conforme relação anexa.');
-        par('Pelos serviços prestados, o(a) PRESTADOR(A) faz jus à remuneração de '+r.c.pct+'% (comissão) sobre o valor recebido, no total de '+fmtR(r.c.valor)+' ('+extensoBR(r.c.valor)+'), que declara receber nesta data, dando à CONTRATANTE plena, geral e irrevogável quitação quanto aos serviços e ao período acima descritos, para nada mais reclamar a qualquer título.');
+        par('Pelo presente recibo, o(a) PRESTADOR(A) declara que prestou à CONTRATANTE, de forma autônoma, serviços de venda e intermediação de produtos no período '+periodoTxt+(r.c.lista.length?', tendo a CONTRATANTE, nesse período, '+(modoC==='entrega'?'entregue e recebido o pagamento de ':'recebido pagamentos de ')+r.c.lista.length+' venda(s) por ele(a) realizada(s), no valor total de '+fmtR(r.c.base)+', conforme relação anexa.':'.'));
+        par(r.b.valor>0
+          ? 'Pelos serviços prestados, o(a) PRESTADOR(A) faz jus à remuneração de '+r.c.pct+'% (comissão) sobre o valor das vendas'+(r.c.lista.length?'':' (nenhuma no período)')+', no total de '+fmtR(r.c.valor)+', e à bonificação por meta de vendas atingida, no total de '+fmtR(r.b.valor)+', perfazendo '+fmtR(totalPagar)+' ('+extensoBR(totalPagar)+'), que declara receber nesta data, dando à CONTRATANTE plena, geral e irrevogável quitação quanto aos serviços e ao período acima descritos, para nada mais reclamar a qualquer título.'
+          : 'Pelos serviços prestados, o(a) PRESTADOR(A) faz jus à remuneração de '+r.c.pct+'% (comissão) sobre o valor recebido, no total de '+fmtR(r.c.valor)+' ('+extensoBR(r.c.valor)+'), que declara receber nesta data, dando à CONTRATANTE plena, geral e irrevogável quitação quanto aos serviços e ao período acima descritos, para nada mais reclamar a qualquer título.');
         yy+=2;
         doc.autoTable({ startY:yy, margin:{left:14,right:14}, theme:'grid', body:[
           ['Período', periodoTxt], ['Pagamentos recebidos (base)', fmtR(r.c.base)+' · '+r.c.lista.length+' venda(s)'],
-          ['Percentual de comissão', r.c.pct+'%'], ['Valor da comissão', {content:fmtR(r.c.valor)+'  ('+extensoBR(r.c.valor)+')',styles:{fontStyle:'bold'}}]],
+          ['Percentual de comissão', r.c.pct+'%'], ['Valor da comissão', {content:fmtR(r.c.valor)+'  ('+extensoBR(r.c.valor)+')',styles:{fontStyle:'bold'}}],
+          ...(r.b.valor>0?[['Bonificação por meta', {content:fmtR(r.b.valor)+'  ('+r.b.meses.filter(x=>x.valor>0).map(x=>x.rotulo+(x.bateuMeta?' meta':'')+(x.bateuSuper?' + supermeta':'')).join('; ')+')',styles:{fontStyle:'bold'}}],['TOTAL A RECEBER', {content:fmtR(totalPagar)+'  ('+extensoBR(totalPagar)+')',styles:{fontStyle:'bold',textColor:[26,122,74]}}]]:[])],
           styles:{fontSize:9.5,cellPadding:3}, columnStyles:{0:{fontStyle:'bold',fillColor:[240,244,248],cellWidth:56}} });
         yy = doc.lastAutoTable.finalY + 14;
         doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(30,40,64);
@@ -5040,6 +5073,7 @@ function exportarPDF(tipo) {
         yy += 18;
         if(yy>230){ doc.addPage(); yy=20; }
         doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(30,40,64);
+        if(r.c.lista.length){
         doc.text('Anexo - vendas que compõem a comissão', 14, yy); yy+=3;
         doc.autoTable({ startY:yy, margin:{left:14,right:14},
           head:[[modoC==='entrega'?'Entregue em':'Recebido em','Cliente','Venda de','Valor da venda','Comissão']],
@@ -5050,6 +5084,19 @@ function exportarPDF(tipo) {
         if(modoC==='entrega' && r.c.lista.some(v=>infoEntregaVenda(v).presumida)){
           doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(90,106,138);
           doc.text('* Entrega só agendada no sistema (sem baixa como Entregue): considerada entregue na data agendada.', 14, doc.lastAutoTable.finalY+5);
+        }
+        }
+        if(r.b.valor>0){
+          let yb = r.c.lista.length ? doc.lastAutoTable.finalY+14 : yy;
+          if(yb>240){ doc.addPage(); yb=20; }
+          doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(30,40,64);
+          doc.text('Anexo - bonificação por meta de vendas', 14, yb); yb+=3;
+          doc.autoTable({ startY:yb, margin:{left:14,right:14},
+            head:[['Mês','Vendido no mês','Meta','Supermeta','Bônus meta','Bônus supermeta']],
+            body:r.b.meses.filter(x=>x.valor>0).map(x=>[x.rotulo, fmtR(x.vendido), fmtR(x.meta)+(x.bateuMeta?' ✔':''), x.sup>0?fmtR(x.sup)+(x.bateuSuper?' ✔':''):'—', x.bateuMeta?fmtR(x.bm):'—', x.bateuSuper?fmtR(x.bs):'—']),
+            foot:[['','','','','Total',fmtR(r.b.valor)]],
+            styles:{fontSize:8.5,cellPadding:2.5}, headStyles:{fillColor:[180,83,9],textColor:255,fontStyle:'bold'},
+            footStyles:{fillColor:[240,244,248],textColor:[30,40,64],fontStyle:'bold'}, alternateRowStyles:{fillColor:[255,251,235]} });
         }
       });
     }
