@@ -1383,11 +1383,11 @@
         </div>
         <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin:6px 0 8px;cursor:pointer"><input type="checkbox" id="nv-supervisora" onchange="toggleSupervisora()"> 🧑‍💼 Esta vendedora é <b>supervisora</b></label>
         <div id="bloco-supervisora" style="display:none;background:#F5F3FF;border:1.5px solid #C4B5FD;border-radius:10px;padding:10px 12px;margin-bottom:8px">
-          <div class="field"><label>Comissão de supervisão (%) — sobre o que a equipe vende</label><input id="nv-sup-pct" type="number" min="0" max="100" step="0.1" placeholder="Ex: 1"></div>
+          <div class="field"><label>Comissão de supervisão (%) — sobre o que a equipe vende ao bater a meta</label><input id="nv-sup-pct" type="number" min="0" max="100" step="0.1" placeholder="Ex: 1"></div>
           <div class="field" style="margin-bottom:6px"><label>Quem ela supervisiona</label>
             <select id="nv-sup-modo" onchange="toggleSupervisora()"><option value="todas">Todas as outras vendedoras (que têm comissão)</option><option value="escolher">Escolher as vendedoras</option></select></div>
           <div id="nv-sup-lista" style="display:none;max-height:160px;overflow-y:auto;background:#fff;border-radius:8px;padding:6px 10px"></div>
-          <div style="font-size:11.5px;color:#5B21B6;margin-top:6px">Ela <b>continua</b> recebendo a comissão e a bonificação das vendas que ela mesma faz. A supervisão é <b>a mais</b>: % sobre a mesma base de comissão da equipe (vendas entregues e pagas no período).</div>
+          <div style="font-size:11.5px;color:#5B21B6;margin-top:6px">Ela <b>continua</b> recebendo a comissão e a bonificação das vendas que ela mesma faz. A supervisão é <b>a mais</b>: % sobre a base de comissão da equipe (vendas entregues e pagas), <b>só das vendedoras que bateram a meta do mês</b>.</div>
         </div>
         <div style="font-size:11.5px;color:var(--sub);margin:-4px 0 8px">A <b>supermeta</b> é a 2ª meta: ela aparece para a vendedora depois que ela bate a 1ª. A bonificação de cada meta é em valor (R$).</div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
@@ -4819,22 +4819,31 @@ function bonusDaVendedora(vend, ini, fim){
       const vendido=todas.filter(v=>v.dataISO.slice(0,7)===a+'-'+mm).reduce((x,v)=>x+v.total,0);
       const bateuMeta=vendido>=meta, bateuSuper=sup>meta && vendido>=sup;
       const valor=(bateuMeta?bm:0)+(bateuSuper?bs:0);
-      if(vendido>0 || valor>0) res.meses.push({rotulo,vendido,meta,sup:sup>meta?sup:0,bateuMeta,bateuSuper,bm:bateuMeta?bm:0,bs:bateuSuper?bs:0,valor});
+      if(vendido>0 || valor>0) res.meses.push({rotulo,prim,ult,vendido,meta,sup:sup>meta?sup:0,bateuMeta,bateuSuper,bm:bateuMeta?bm:0,bs:bateuSuper?bs:0,valor});
       res.valor+=valor;
     } else res.parciais.push(rotulo);
     m++; if(m>12){ m=1; a++; }
   }
   return res;
 }
-// Supervisao: % da supervisora sobre a base de comissao da equipe (mesmo periodo e mesmo criterio - entrega ou recebimento).
+// Supervisao: % da supervisora sobre a base de comissao da equipe, SO dos meses em que a vendedora BATEU A META.
+// Base de cada mes = comissao da vendedora naquele mes (mesmo criterio: entrega ou recebimento). Meses parciais nao entram.
 // Equipe = as vendedoras escolhidas; se nenhuma foi escolhida, todas as outras com comissao (que nao sejam supervisoras).
 function supervisaoDaVendedora(sup, ini, fim){
   const pct=Number(sup.supervisao_pct)||0;
-  const res={pct, base:0, valor:0, equipe:[]};
+  const res={pct, base:0, valor:0, equipe:[], naoBateram:[], parciais:[]};
   if(!sup.supervisora || !(pct>0)) return res;
   const ids=Array.isArray(sup.supervisiona)?sup.supervisiona.map(Number):[];
   const equipe=vendedoras.filter(v=>v.id!==sup.id && !v.supervisora && (ids.length?ids.includes(v.id):Number(v.comissao)>0));
-  res.equipe=equipe.map(v=>({nome:v.nome, base:comissaoDaVendedora(v,ini,fim).base})).filter(x=>x.base>0);
+  for(const v of equipe){
+    const bn=bonusDaVendedora(v,ini,fim);
+    (bn.parciais||[]).forEach(p=>{ if(!res.parciais.includes(p) && Number(v.meta_mensal)>0) res.parciais.push(p); });
+    if(!(Number(v.meta_mensal)>0)){ res.naoBateram.push(v.nome+' (sem meta cadastrada)'); continue; }
+    const meses=bn.meses.filter(x=>x.bateuMeta).map(x=>({rotulo:x.rotulo, vendido:x.vendido, meta:x.meta, base:comissaoDaVendedora(v,x.prim,x.ult).base})).filter(x=>x.base>0);
+    const naoBateu=bn.meses.filter(x=>!x.bateuMeta).map(x=>x.rotulo);
+    if(naoBateu.length) res.naoBateram.push(v.nome+' ('+naoBateu.join(', ')+')');
+    if(meses.length) res.equipe.push({nome:v.nome, base:meses.reduce((a,x)=>a+x.base,0), meses});
+  }
   res.base=res.equipe.reduce((a,x)=>a+x.base,0);
   res.valor=res.base*pct/100;
   return res;
@@ -5079,7 +5088,7 @@ function exportarPDF(tipo) {
       +(semData?' '+semData+' venda(s) antiga(s) recebida(s) não têm a data do recebimento registrada: nelas foi usada a data da venda.':'')
       +(presumidas.length?' * '+presumidas.length+' venda(s) ('+presumidas.map(v=>'#'+v.id).join(', ')+') estão só "agendadas" em Entregas, sem baixa como Entregue; foram contadas como entregues na data agendada. Confira e dê a baixa para regularizar.':'')
       +(entreguesSemPgto.length?' ATENÇÃO: '+entreguesSemPgto.length+' venda(s) entregue(s) no período ('+fmtR(entreguesSemPgto.reduce((a,v)=>a+v.total,0))+') ainda estão SEM pagamento recebido e por isso não entram na comissão.':'')
-      +(rows.some(r=>r.sp.valor>0)?' SUPERVISÃO: '+rows.filter(r=>r.sp.valor>0).map(r=>r.vd.nome+' recebe '+r.sp.pct+'% sobre '+fmtR(r.sp.base)+' (mesma base de comissão da equipe: '+r.sp.equipe.map(x=>x.nome+' '+fmtR(x.base)).join(', ')+')').join('; ')+'. Vale além da comissão e da bonificação das vendas dela.':'')
+      +(rows.some(r=>r.sp.valor>0)?' SUPERVISÃO: só conta das vendedoras que BATERAM A META do mês. '+rows.filter(r=>r.sp.pct>0 && r.vd.supervisora).map(r=>r.vd.nome+' recebe '+r.sp.pct+'% sobre '+fmtR(r.sp.base)+(r.sp.equipe.length?' (base de comissão das que bateram a meta: '+r.sp.equipe.map(x=>x.nome+' '+x.meses.map(m=>m.rotulo).join('/')+' '+fmtR(x.base)).join('; ')+')':' (nenhuma vendedora bateu a meta no período)')+(r.sp.naoBateram.length?'; não bateram a meta: '+r.sp.naoBateram.join(', '):'')).join(' | ')+'. Vale além da comissão e da bonificação das vendas dela. Só meses completos entram.':'')
       +' BONIFICAÇÃO: é paga quando o total VENDIDO no mês (vendas feitas, sem canceladas) atinge a meta e/ou a supermeta da vendedora, em valor fixo (R$) cadastrado para cada meta. Só entram meses COMPLETOS dentro do período.'
       +(rows.some(r=>r.b.meses.some(x=>x.valor>0))?' Conquistadas: '+rows.filter(r=>r.b.valor>0).map(r=>r.vd.nome+' ('+r.b.meses.filter(x=>x.valor>0).map(x=>x.rotulo+': vendeu '+fmtR(x.vendido)+(x.bateuMeta?' – meta '+fmtR(x.bm):'')+(x.bateuSuper?' + supermeta '+fmtR(x.bs):'')).join('; ')+')').join('; ')+'.':' Nenhuma bonificação conquistada no período.')
       +(()=>{ const p=[...new Set(rows.filter(r=>Number(r.vd.meta_mensal)>0).flatMap(r=>r.b.parciais))]; return p.length?' Meses parciais ou em andamento (não entram no cálculo da bonificação): '+p.join(', ')+'.':''; })(), W-28);
@@ -5099,13 +5108,13 @@ function exportarPDF(tipo) {
         par('PRESTADOR(A): '+nomeCompleto+', CPF nº ______________________________'+(f&&f.chave_pix?', chave PIX '+f.chave_pix:'')+'.');
         par('Pelo presente recibo, o(a) PRESTADOR(A) declara que prestou à CONTRATANTE, de forma autônoma, serviços de venda e intermediação de produtos no período '+periodoTxt+(r.c.lista.length?', tendo a CONTRATANTE, nesse período, '+(modoC==='entrega'?'entregue e recebido o pagamento de ':'recebido pagamentos de ')+r.c.lista.length+' venda(s) por ele(a) realizada(s), no valor total de '+fmtR(r.c.base)+', conforme relação anexa.':'.'));
         par((r.b.valor>0 || r.sp.valor>0)
-          ? 'Pelos serviços prestados, o(a) PRESTADOR(A) faz jus à remuneração de '+r.c.pct+'% (comissão) sobre o valor das vendas'+(r.c.lista.length?'':' (nenhuma no período)')+', no total de '+fmtR(r.c.valor)+(r.sp.valor>0?', à comissão de supervisão de '+r.sp.pct+'% sobre '+fmtR(r.sp.base)+' vendidos pela equipe, no total de '+fmtR(r.sp.valor):'')+(r.b.valor>0?', e à bonificação por meta de vendas atingida, no total de '+fmtR(r.b.valor):'')+', perfazendo '+fmtR(totalPagar)+' ('+extensoBR(totalPagar)+'), que declara receber nesta data, dando à CONTRATANTE plena, geral e irrevogável quitação quanto aos serviços e ao período acima descritos, para nada mais reclamar a qualquer título.'
+          ? 'Pelos serviços prestados, o(a) PRESTADOR(A) faz jus à remuneração de '+r.c.pct+'% (comissão) sobre o valor das vendas'+(r.c.lista.length?'':' (nenhuma no período)')+', no total de '+fmtR(r.c.valor)+(r.sp.valor>0?', à comissão de supervisão de '+r.sp.pct+'% sobre '+fmtR(r.sp.base)+' da base de comissão das vendedoras da equipe que bateram a meta de vendas do mês, no total de '+fmtR(r.sp.valor):'')+(r.b.valor>0?', e à bonificação por meta de vendas atingida, no total de '+fmtR(r.b.valor):'')+', perfazendo '+fmtR(totalPagar)+' ('+extensoBR(totalPagar)+'), que declara receber nesta data, dando à CONTRATANTE plena, geral e irrevogável quitação quanto aos serviços e ao período acima descritos, para nada mais reclamar a qualquer título.'
           : 'Pelos serviços prestados, o(a) PRESTADOR(A) faz jus à remuneração de '+r.c.pct+'% (comissão) sobre o valor recebido, no total de '+fmtR(r.c.valor)+' ('+extensoBR(r.c.valor)+'), que declara receber nesta data, dando à CONTRATANTE plena, geral e irrevogável quitação quanto aos serviços e ao período acima descritos, para nada mais reclamar a qualquer título.');
         yy+=2;
         doc.autoTable({ startY:yy, margin:{left:14,right:14}, theme:'grid', body:[
           ['Período', periodoTxt], ['Pagamentos recebidos (base)', fmtR(r.c.base)+' · '+r.c.lista.length+' venda(s)'],
           ['Percentual de comissão', r.c.pct+'%'], ['Valor da comissão', {content:fmtR(r.c.valor)+'  ('+extensoBR(r.c.valor)+')',styles:{fontStyle:'bold'}}],
-          ...(r.sp.valor>0?[['Comissão de supervisão', {content:fmtR(r.sp.valor)+'  ('+r.sp.pct+'% sobre '+fmtR(r.sp.base)+' da equipe)',styles:{fontStyle:'bold'}}]]:[]),
+          ...(r.sp.valor>0?[['Comissão de supervisão', {content:fmtR(r.sp.valor)+'  ('+r.sp.pct+'% sobre '+fmtR(r.sp.base)+' das vendedoras que bateram a meta)',styles:{fontStyle:'bold'}}]]:[]),
           ...(r.b.valor>0?[['Bonificação por meta', {content:fmtR(r.b.valor)+'  ('+r.b.meses.filter(x=>x.valor>0).map(x=>x.rotulo+(x.bateuMeta?' meta':'')+(x.bateuSuper?' + supermeta':'')).join('; ')+')',styles:{fontStyle:'bold'}}],]:[]),
           ...((r.b.valor>0||r.sp.valor>0)?[['TOTAL A RECEBER', {content:fmtR(totalPagar)+'  ('+extensoBR(totalPagar)+')',styles:{fontStyle:'bold',textColor:[26,122,74]}}]]:[])],
           styles:{fontSize:9.5,cellPadding:3}, columnStyles:{0:{fontStyle:'bold',fillColor:[240,244,248],cellWidth:56}} });
@@ -5138,11 +5147,11 @@ function exportarPDF(tipo) {
           let ys = r.c.lista.length ? doc.lastAutoTable.finalY+14 : yy;
           if(ys>240){ doc.addPage(); ys=20; }
           doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(30,40,64);
-          doc.text('Anexo - comissão de supervisão (base da equipe)', 14, ys); ys+=3;
+          doc.text('Anexo - comissão de supervisão (só vendedoras que bateram a meta)', 14, ys); ys+=3;
           doc.autoTable({ startY:ys, margin:{left:14,right:14},
-            head:[['Vendedora supervisionada','Base de comissão no período','Supervisão ('+r.sp.pct+'%)']],
-            body:r.sp.equipe.map(x=>[x.nome, fmtR(x.base), fmtR(x.base*r.sp.pct/100)]),
-            foot:[['Total', fmtR(r.sp.base), fmtR(r.sp.valor)]],
+            head:[['Vendedora','Mês','Vendido no mês','Meta batida','Base de comissão','Supervisão ('+r.sp.pct+'%)']],
+            body:r.sp.equipe.flatMap(x=>x.meses.map(m=>[x.nome, m.rotulo, fmtR(m.vendido), fmtR(m.meta)+' ✔', fmtR(m.base), fmtR(m.base*r.sp.pct/100)])),
+            foot:[['Total','','','', fmtR(r.sp.base), fmtR(r.sp.valor)]],
             styles:{fontSize:8.5,cellPadding:2.5}, headStyles:{fillColor:[91,33,182],textColor:255,fontStyle:'bold'},
             footStyles:{fillColor:[240,244,248],textColor:[30,40,64],fontStyle:'bold'}, alternateRowStyles:{fillColor:[245,243,255]} });
         }
