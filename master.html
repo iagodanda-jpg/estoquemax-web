@@ -4390,7 +4390,7 @@ function imprimirEntrega(id){
   const estilos=`<style>
     *{box-sizing:border-box;margin:0;padding:0} body{font-family:'Segoe UI',Arial,sans-serif;color:#1A2540;font-size:12.5px;padding:18px}
     h1{font-size:18px;font-weight:800;margin-bottom:2px} .subtit{font-size:12px;color:#5A6A8A}
-    .via{page-break-after:always} .via:last-of-type{page-break-after:auto}
+    .via{display:flex;flex-direction:column;min-height:268mm;page-break-after:always;break-after:page} .via:last-of-type{page-break-after:auto;break-after:auto} .via .ass-box{margin-top:auto} .via .rodape{margin-top:14px}
     .faixa{display:inline-block;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .faixa-cli{background:#1E4D8C;color:#fff} .faixa-ent{background:#92400E;color:#fff}
     .box{border:1.5px solid #D1D9E6;border-radius:10px;padding:11px 14px;margin-top:12px}
@@ -4403,7 +4403,8 @@ function imprimirEntrega(id){
     .ass-linhas{display:flex;gap:26px;margin-top:30px;align-items:flex-end}
     .ass-linhas .l{border-top:1px solid #444;padding-top:4px;font-size:11px;color:#5A6A8A;text-align:center}
     .aviso{margin-top:12px;border-radius:8px;padding:9px 12px;font-size:11.5px;line-height:1.45;page-break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    @media print{body{padding:6px}.no-print{display:none}@page{margin:10mm}}</style>`;
+    @media print{body{padding:0}.no-print{display:none}}
+    @page{size:A4 portrait;margin:10mm}</style>`;
   const cab=(titulo,faixaCls,faixaTxt,comBotao)=>`<div style="display:flex;justify-content:space-between;align-items:flex-start">
       <div style="display:flex;align-items:center;gap:12px">
         ${empresa.logoUrl?`<img src="${empresa.logoUrl}" style="height:44px;max-width:120px;object-fit:contain">`:''}
@@ -4434,16 +4435,15 @@ function imprimirEntrega(id){
         </div>`:''}
       ${venda?`<div style="text-align:right;margin-top:8px;font-size:14px"><b>Total: ${fmtR(venda.total)}</b>${pgtoLinha?` <span style="color:#5A6A8A;font-size:12px">(${pgtoLinha})</span>`:''}</div>`:''}
     </div>`;
-  const rodape=`<div style="margin-top:14px;font-size:10.5px;color:#5A6A8A;text-align:center;border-top:1px solid #D1D9E6;padding-top:7px">${nomeEmpresaPDF()}${empresa.end?' · '+empresa.end:''} &nbsp;|&nbsp; Documento gerado pelo EstoqueMax em ${new Date().toLocaleString('pt-BR')}</div>`;
+  const rodape=`<div class="rodape" style="font-size:10.5px;color:#5A6A8A;text-align:center;border-top:1px solid #D1D9E6;padding-top:7px">${nomeEmpresaPDF()}${empresa.end?' · '+empresa.end:''} &nbsp;|&nbsp; Documento gerado pelo EstoqueMax em ${new Date().toLocaleString('pt-BR')}</div>`;
   // VIA 1 - fica com o CLIENTE: pedido + garantia + instalacao + data/assinatura do ENTREGADOR
   const viaCliente=`<div class="via">
-    ${cab('Pedido de Venda','faixa-cli','Via do cliente — fica com o cliente',true)}
+    ${cab('Pedido de Venda','faixa-cli','Via do cliente',true)}
     ${blocoCliente}${blocoItens}
     <div class="aviso" style="background:#F0FDF4;border:1.5px solid #86EFAC;color:#166534"><b>GARANTIA:</b> 3 (três) meses contra defeitos de fabricação, contados a partir da data de entrega do produto, conforme as condições legais. Não cobre danos decorrentes de mau uso ou desgaste natural.</div>
-    <div class="aviso" style="background:#FEF3C7;border:1.5px solid #FCD34D;color:#78350F"><b>OBSERVAÇÃO IMPORTANTE – INSTALAÇÃO</b><br>Esses acessórios e peças são enviados junto com o produto, devidamente embalados.<br><b>A instalação e montagem são de responsabilidade do cliente</b>, não estando inclusas no serviço de entrega.</div>
+    <div class="aviso" style="background:#FEF3C7;border:1.5px solid #FCD34D;color:#78350F"><b>OBSERVAÇÃO IMPORTANTE – INSTALAÇÃO</b><br>Os acessórios e peças são enviados junto com o produto, devidamente embalados. <b>A instalação e montagem são de responsabilidade do cliente</b>, não estando inclusas no serviço de entrega.</div>
     <div class="ass-box">
       <div class="tt">Confirmação do entregador</div>
-      <div style="font-size:11.5px;color:#5A6A8A">O entregador preenche ao entregar o produto.</div>
       <div class="ass-linhas">
         <div class="l" style="width:150px">Data da entrega<br><span style="font-size:13px;color:#1A2540;letter-spacing:2px">____ / ____ / ________</span></div>
         <div class="l" style="flex:1">Assinatura do entregador${ent?' — '+ent.nome:''}</div>
@@ -4453,11 +4453,11 @@ function imprimirEntrega(id){
   </div>`;
   // VIA 2 - fica com o ENTREGADOR e VOLTA assinada pelo cliente: pedido resumido + data/assinatura do CLIENTE
   const viaEntregador=`<div class="via">
-    ${cab('Pedido de Venda','faixa-ent','Via do entregador — volta assinada pelo cliente',false)}
+    ${cab('Pedido de Venda','faixa-ent','Via do entregador',false)}
     ${blocoCliente}${blocoItens}
     <div class="ass-box">
       <div class="tt">Confirmação de recebimento pelo cliente</div>
-      <div style="font-size:11.5px;color:#5A6A8A">Declaro que recebi o(s) produto(s) acima descrito(s). O cliente preenche ao receber; esta via volta com o entregador.</div>
+      <div style="font-size:11.5px;color:#5A6A8A">Declaro que recebi o(s) produto(s) acima descrito(s).</div>
       <div class="ass-linhas">
         <div class="l" style="width:150px">Data da entrega<br><span style="font-size:13px;color:#1A2540;letter-spacing:2px">____ / ____ / ________</span></div>
         <div class="l" style="flex:1">Assinatura do cliente — ${e.cliente}</div>
