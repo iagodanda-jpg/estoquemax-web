@@ -30,6 +30,8 @@
   .it.feito{opacity:.65}
   .it-nome{font-size:14.5px;font-weight:700}
   .tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:10.5px;font-weight:800;margin-left:4px;vertical-align:middle;text-transform:uppercase;letter-spacing:.3px}
+  .tag-em{background:#FEF3C7;color:#92400E} .tag-ni{background:#F3F4F6;color:#6B7280}
+  .b-ini{background:#1E4D8C;color:#fff;flex:1;min-width:150px}
   .tag-p{background:#DBEAFE;color:#1E40AF} .tag-r{background:#F3F4F6;color:#4B5563} .tag-v{background:#EDE9FE;color:#5B21B6}
   .prog{font-size:12.5px;color:var(--sub);margin-top:3px}
   .acoes{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
@@ -146,7 +148,7 @@ async function carregar(manual){
   const {data,error}=await sb.rpc('producao_lista');
   carregando=false; btn.textContent='↻ Atualizar';
   if(error){ if(manual||!linhas.length) document.getElementById('corpo').innerHTML='<div class="vazio">Não consegui carregar. Confira a internet e toque em Atualizar.</div>'; return; }
-  linhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,cliente:r.cliente,entrega:r.entrega_data,statusRef:r.status_ref,obs:r.obs,key:r.item_key,produto:r.produto,detalhe:r.detalhe,qtd:Number(r.qtd),modo:r.modo,pronta:Number(r.qtd_pronta)}));
+  linhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,cliente:r.cliente,entrega:r.entrega_data,statusRef:r.status_ref,obs:r.obs,key:r.item_key,produto:r.produto,detalhe:r.detalhe,qtd:Number(r.qtd),modo:r.modo,pronta:Number(r.qtd_pronta),inicio:r.iniciado_em||null}));
   document.getElementById('atualizado').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   render();
 }
@@ -189,11 +191,17 @@ function cartao(p){
   const sub=ehPV?(STATUS_PV[p.statusRef]||'Pós-venda'):'';
   const botoes=i=>{
     const k=R(i);
-    const rotulo=i.modo==='pronta_entrega'?'Separado':'Pronto';
-    if(i.pronta>=i.qtd) return `<div class="feito-msg">✅ ${rotulo==='Separado'?'Separado':'Pronto'}${i.qtd>1?' ('+i.qtd+' de '+i.qtd+')':''}</div><div class="acoes"><button class="b-des" onclick="marcar(${k},${i.pronta-1})">↩ Desfazer</button></div>`;
-    return `<div class="acoes"><button class="b-ok" onclick="marcar(${k},${i.pronta+1})">✔ ${rotulo}${i.qtd>1?' (+1)':''}</button>${i.qtd-i.pronta>1?`<button class="b-todos" onclick="marcar(${k},${i.qtd})">Todos (${i.qtd-i.pronta})</button>`:''}${i.pronta>0?`<button class="b-des" onclick="marcar(${k},${i.pronta-1})">↩ −1</button>`:''}</div>`;
+    const sep=i.modo==='pronta_entrega';
+    const rotulo=sep?'Separado':'Pronto';
+    if(i.pronta>=i.qtd) return `<div class="feito-msg">✅ ${rotulo}${i.qtd>1?' ('+i.qtd+' de '+i.qtd+')':''}</div><div class="acoes"><button class="b-des" onclick="marcar(${k},${i.pronta-1})">↩ Desfazer</button></div>`;
+    const emProd=!sep && (i.inicio||i.pronta>0);
+    // ainda nao comecou: botao de INICIAR (nao vale p/ pronta entrega, que so separa)
+    if(!sep && !emProd) return `<div class="acoes"><button class="b-ini" onclick="iniciar(${k},true)">▶ Iniciar produção</button><button class="b-todos" onclick="marcar(${k},${i.pronta+1})">✔ Já está pronto</button></div>`;
+    const desde=i.inicio?new Date(i.inicio).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+    return `${emProd?`<div class="prog" style="color:#B45309;font-weight:800">🔨 Em produção${desde?' desde '+desde.replace(',',' às'):''}</div>`:''}<div class="acoes"><button class="b-ok" onclick="marcar(${k},${i.pronta+1})">✔ ${rotulo}${i.qtd>1?' (+1)':''}</button>${i.qtd-i.pronta>1?`<button class="b-todos" onclick="marcar(${k},${i.qtd})">Todos (${i.qtd-i.pronta})</button>`:''}${i.pronta>0?`<button class="b-des" onclick="marcar(${k},${i.pronta-1})">↩ −1</button>`:''}${emProd&&i.pronta===0?`<button class="b-des" onclick="iniciar(${k},false)">↩ Não iniciei</button>`:''}</div>`;
   };
-  const tag=i=>i.modo==='pronta_entrega'?'<span class="tag tag-r">pronta entrega</span>':(i.modo==='posvenda'?'<span class="tag tag-v">pós-venda</span>':'<span class="tag tag-p">produzir</span>');
+  const tag=i=>(i.modo==='pronta_entrega'?'<span class="tag tag-r">pronta entrega</span>':(i.modo==='posvenda'?'<span class="tag tag-v">pós-venda</span>':'<span class="tag tag-p">produzir</span>'))
+    +(i.modo!=='pronta_entrega'&&i.pronta<i.qtd?((i.inicio||i.pronta>0)?'<span class="tag tag-em">em produção</span>':'<span class="tag tag-ni">não iniciado</span>'):'');
   return `<div class="ped" style="border-left-color:${p.sit.cor}">
     <div class="ped-top"><div><b>${titulo}</b> · ${esc(p.cliente||'')}${sub?`<div style="font-size:12px;color:var(--sub);font-weight:700">${esc(sub)}</div>`:''}</div><span class="sel" style="background:${p.sit.fundo};color:${p.sit.txt}">${p.sit.rotulo}</span></div>
     <div class="datas">Entrega: <b>${fmtData(p.entrega)}</b> &nbsp;·&nbsp; Produzir até: <b>${p.prazo?fmtData(p.prazo):'—'}</b></div>
@@ -216,9 +224,15 @@ function renderResumo(){
 async function marcar(idx,qtd){
   const l=reg[idx]; if(!l) return; const origem=l.origem, id=l.id, key=l.key;
   qtd=Math.max(0,Math.min(l.qtd,qtd));
-  const antes=l.pronta; l.pronta=qtd; render();
+  const antes=l.pronta, inicioAntes=l.inicio; l.pronta=qtd; if(qtd>0&&!l.inicio) l.inicio=new Date().toISOString(); render();
   const {error}=await sb.rpc('producao_marcar',{p_origem:origem,p_origem_id:id,p_key:key,p_qtd:qtd});
-  if(error){ l.pronta=antes; render(); alert('Não consegui salvar. Confira a internet e tente de novo.'); carregar(false); }
+  if(error){ l.pronta=antes; l.inicio=inicioAntes; render(); alert('Não consegui salvar. Confira a internet e tente de novo.'); carregar(false); }
+}
+async function iniciar(idx,flag){
+  const l=reg[idx]; if(!l) return; const inicioAntes=l.inicio;
+  l.inicio=flag?new Date().toISOString():null; render();
+  const {error}=await sb.rpc('producao_iniciar',{p_origem:l.origem,p_origem_id:l.id,p_key:l.key,p_iniciar:flag});
+  if(error){ l.inicio=inicioAntes; render(); alert('Não consegui salvar. Confira a internet e tente de novo.'); carregar(false); }
 }
 
 (async()=>{

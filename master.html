@@ -1693,7 +1693,7 @@ async function buscarProducao(){
   try{
     const {data,error}=await sb.rpc('producao_lista');
     if(error) return;
-    producaoLinhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,key:r.item_key,produto:r.produto,qtd:Number(r.qtd),pronta:Number(r.qtd_pronta),modo:r.modo,entrega:r.entrega_data}));
+    producaoLinhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,key:r.item_key,produto:r.produto,qtd:Number(r.qtd),pronta:Number(r.qtd_pronta),iniciado:!!r.iniciado_em,modo:r.modo,entrega:r.entrega_data}));
     if(document.getElementById('aba-entregas')?.classList.contains('ativo')) renderEntregas();
   }catch(e){}
 }
@@ -1716,16 +1716,17 @@ function producaoDaEntrega(e){
   if(!its.length) return null;
   const total=its.reduce((a,l)=>a+l.qtd,0), prontos=its.reduce((a,l)=>a+Math.min(l.pronta,l.qtd),0);
   const prazo=prazoProducaoISO(e.dataISO);
-  return {total,prontos,prazo,itens:its,completo:prontos>=total,atrasado:prontos<total && prazo && prazo<hojeISO()};
+  const iniciados=its.filter(l=>l.iniciado||l.pronta>0).length;
+  return {total,prontos,iniciados,prazo,itens:its,completo:prontos>=total,atrasado:prontos<total && prazo && prazo<hojeISO()};
 }
 function badgeProducao(e){
   if(e.status==='entregue'||e.status==='cancelado') return '';
   const p=producaoDaEntrega(e); if(!p) return '';
-  const tip=p.itens.map(l=>(Math.min(l.pronta,l.qtd)>=l.qtd?'✔ ':'○ ')+l.qtd+'x '+l.produto+(l.qtd>1?' ('+Math.min(l.pronta,l.qtd)+'/'+l.qtd+')':'')).join('\n').replace(/"/g,"'");
+  const tip=p.itens.map(l=>(Math.min(l.pronta,l.qtd)>=l.qtd?'✔ ':((l.iniciado||l.pronta>0)?'🔨 ':'○ '))+l.qtd+'x '+l.produto+(l.qtd>1?' ('+Math.min(l.pronta,l.qtd)+'/'+l.qtd+')':'')).join('\n').replace(/"/g,"'");
   let cor,txt;
   if(p.completo){ cor='background:#DCFCE7;color:#166534'; txt='🏭 ✅ Pronto'; }
   else if(p.atrasado){ cor='background:#FEE2E2;color:#991B1B'; txt='🏭 Atrasado · '+p.prontos+'/'+p.total; }
-  else if(p.prontos>0){ cor='background:#FEF9C3;color:#854D0E'; txt='🏭 Em produção · '+p.prontos+'/'+p.total; }
+  else if(p.prontos>0||p.iniciados>0){ cor='background:#FEF9C3;color:#854D0E'; txt='🏭 Em produção · '+p.prontos+'/'+p.total; }
   else { cor='background:#F1F5F9;color:#475569'; txt='🏭 Não iniciado · 0/'+p.total; }
   return `<div title="${tip}" style="display:inline-block;margin-top:4px;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800;${cor}">${txt}</div>`;
 }
