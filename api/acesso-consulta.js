@@ -1,6 +1,6 @@
 const SUPABASE_URL = 'https://nuqnlzmmnrrodlalijrb.supabase.co';
 
-// Gerencia os acessos "consulta" (somente leitura). Somente o master pode usar.
+// Gerencia os acessos "consulta" (somente leitura) e "producao" (gerente da producao). Somente o master pode usar.
 // Acoes: listar | criar | senha | excluir
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -44,7 +44,7 @@ module.exports = async function handler(req, res) {
     const { acao } = payload;
 
     if (acao === 'listar') {
-      const r = await fetch(SUPABASE_URL + '/rest/v1/perfis?role=eq.consulta&select=id,nome,email,criado_em&order=criado_em.asc', { headers: svc });
+      const r = await fetch(SUPABASE_URL + '/rest/v1/perfis?role=in.(consulta,producao)&select=id,nome,email,role,criado_em&order=criado_em.asc', { headers: svc });
       const arr = await r.json();
       if (!r.ok) return fim(400, { error: 'Falha ao listar acessos.' });
       return fim(200, { ok: true, acessos: arr });
@@ -52,6 +52,7 @@ module.exports = async function handler(req, res) {
 
     if (acao === 'criar') {
       const { username, password, nome } = payload;
+      const tipo = payload.tipo === 'producao' ? 'producao' : 'consulta';
       if (!username || !password) return fim(400, { error: 'Informe usuário e senha.' });
       if (String(password).length < 6) return fim(400, { error: 'Senha deve ter ao menos 6 caracteres.' });
       const limpo = String(username).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -60,7 +61,7 @@ module.exports = async function handler(req, res) {
       const createResp = await fetch(SUPABASE_URL + '/auth/v1/admin/users', {
         method: 'POST',
         headers: { ...svc, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { role: 'consulta', nome: (nome || limpo) } })
+        body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { role: tipo, nome: (nome || limpo) } })
       });
       const createOut = await createResp.json();
       if (!createResp.ok) {
@@ -70,7 +71,7 @@ module.exports = async function handler(req, res) {
       const fix = await fetch(SUPABASE_URL + '/rest/v1/perfis?id=eq.' + encodeURIComponent(createOut.id), {
         method: 'PATCH',
         headers: { ...svc, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-        body: JSON.stringify({ role: 'consulta', nome: (nome || limpo) })
+        body: JSON.stringify({ role: tipo, nome: (nome || limpo) })
       });
       if (!fix.ok) return fim(400, { error: 'Usuário criado, mas falhou ao definir o tipo de acesso. Exclua e crie de novo.' });
       return fim(200, { ok: true, id: createOut.id });
@@ -79,10 +80,10 @@ module.exports = async function handler(req, res) {
     if (acao === 'senha' || acao === 'excluir') {
       const { id, newPassword } = payload;
       if (!id) return fim(400, { error: 'Acesso não informado.' });
-      // so mexe em contas do tipo consulta (nunca master/vendedora)
+      // so mexe em contas do tipo consulta ou producao (nunca master/vendedora)
       const alvoResp = await fetch(SUPABASE_URL + '/rest/v1/perfis?id=eq.' + encodeURIComponent(id) + '&select=role', { headers: svc });
       const alvo = await alvoResp.json();
-      if (!alvoResp.ok || !alvo[0] || alvo[0].role !== 'consulta') return fim(403, { error: 'Este acesso não é do tipo consulta.' });
+      if (!alvoResp.ok || !alvo[0] || !['consulta', 'producao'].includes(alvo[0].role)) return fim(403, { error: 'Este acesso não pode ser alterado aqui.' });
 
       if (acao === 'senha') {
         if (!newPassword || String(newPassword).length < 6) return fim(400, { error: 'Senha deve ter ao menos 6 caracteres.' });

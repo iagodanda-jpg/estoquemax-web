@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>EstoqueMax Produção</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{ --azul:#1E4D8C; --verde:#1A7A4A; --vm:#B91C1C; --am:#B45309; --fundo:#F0F4F8; --borda:#D1D9E6; --txt:#1A2540; --sub:#5A6A8A; }
+  body{font-family:'Segoe UI',Arial,sans-serif;background:var(--fundo);font-size:15px;color:var(--txt)}
+  .tp{background:var(--azul);height:54px;display:flex;align-items:center;gap:10px;padding:0 14px;position:sticky;top:0;z-index:100}
+  .tp h1{color:#fff;font-size:17px;font-weight:800;flex:1}
+  .tp button{background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:700;cursor:pointer}
+  main{padding:12px 12px 40px;max-width:760px;margin:0 auto}
+  .abas{display:flex;gap:6px;margin-bottom:10px}
+  .abas button{flex:1;border:1.5px solid var(--borda);background:#fff;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:800;color:var(--sub);cursor:pointer}
+  .abas button.at{background:var(--azul);border-color:var(--azul);color:#fff}
+  .chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px}
+  .chips button{white-space:nowrap;border:1.5px solid var(--borda);background:#fff;border-radius:20px;padding:6px 13px;font-size:12.5px;font-weight:700;color:var(--sub);cursor:pointer}
+  .chips button.at{background:#1A2540;border-color:#1A2540;color:#fff}
+  .ped{background:#fff;border:1.5px solid var(--borda);border-left-width:6px;border-radius:12px;padding:12px;margin-bottom:12px}
+  .ped-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .ped-top b{font-size:15px}
+  .sel{border-radius:20px;padding:3px 10px;font-size:11.5px;font-weight:800;white-space:nowrap}
+  .datas{font-size:12.5px;color:var(--sub);margin-top:4px}
+  .datas b{color:var(--txt)}
+  .obs{margin-top:8px;background:#FEF3C7;border:1.5px solid #FCD34D;color:#78350F;border-radius:8px;padding:7px 10px;font-size:13px;font-weight:700}
+  .it{border-top:1px solid var(--borda);margin-top:10px;padding-top:10px}
+  .it.feito{opacity:.65}
+  .it-nome{font-size:14.5px;font-weight:700}
+  .tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:10.5px;font-weight:800;margin-left:4px;vertical-align:middle;text-transform:uppercase;letter-spacing:.3px}
+  .tag-p{background:#DBEAFE;color:#1E40AF} .tag-r{background:#F3F4F6;color:#4B5563} .tag-v{background:#EDE9FE;color:#5B21B6}
+  .prog{font-size:12.5px;color:var(--sub);margin-top:3px}
+  .acoes{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .acoes button{border:none;border-radius:10px;padding:11px 16px;font-size:14.5px;font-weight:800;cursor:pointer}
+  .b-ok{background:var(--verde);color:#fff;flex:1;min-width:130px}
+  .b-todos{background:#fff;color:var(--verde);border:1.5px solid var(--verde)!important}
+  .b-des{background:#fff;color:var(--sub);border:1.5px solid var(--borda)!important;font-size:13px!important;padding:11px 12px!important}
+  .feito-msg{color:var(--verde);font-weight:800;font-size:13px;margin-top:6px}
+  .vazio{background:#fff;border:1.5px dashed var(--borda);border-radius:12px;padding:30px;text-align:center;color:var(--sub)}
+  .resumo-linha{background:#fff;border:1.5px solid var(--borda);border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .aviso-atraso{background:#FEE2E2;border:1.5px solid #FECACA;color:#991B1B;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:700;margin-bottom:12px}
+  .lw{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--azul)}
+  .lb{background:#fff;border-radius:20px;padding:28px 24px;width:100%;max-width:380px;text-align:center}
+  .lb h1{font-size:24px;font-weight:800;color:var(--azul);margin-bottom:4px}
+  .fi{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;text-align:left}
+  .fi label{font-size:11px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:.4px}
+  .fi input{border:1.5px solid var(--borda);border-radius:10px;padding:11px 13px;font-size:15px;outline:none;width:100%}
+  .bt{border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:700;cursor:pointer;width:100%;background:var(--azul);color:#fff}
+  .bt:disabled{opacity:.6}
+  .er{background:#FEE2E2;border:1px solid #FECACA;border-radius:8px;padding:10px;font-size:13px;color:var(--vm);margin-bottom:12px;display:none;text-align:left}
+</style>
+</head>
+<body>
+
+<div id="ls">
+  <div class="lw"><div class="lb">
+    <h1>EstoqueMax</h1>
+    <p style="color:var(--sub);font-size:13px;margin-bottom:18px">Acesso Produção</p>
+    <div class="er" id="le"></div>
+    <div class="fi"><label>Usuário</label><input id="em" type="text" placeholder="seu usuário" autocapitalize="none"></div>
+    <div class="fi"><label>Senha</label><input id="pw" type="password" placeholder="••••••••"></div>
+    <button class="bt" id="bl" onclick="login()">Entrar</button>
+  </div></div>
+</div>
+
+<div id="as" style="display:none">
+  <div class="tp"><h1 id="titulo">Produção</h1><button onclick="carregar(true)" id="btn-atual">↻ Atualizar</button><button onclick="logout()">Sair</button></div>
+  <main>
+    <div class="abas">
+      <button id="aba-fazer" class="at" onclick="setAba('fazer')">A produzir</button>
+      <button id="aba-prontos" onclick="setAba('prontos')">Prontos</button>
+      <button id="aba-resumo" onclick="setAba('resumo')">Resumo</button>
+    </div>
+    <div class="chips" id="chips">
+      <button data-f="tudo" class="at" onclick="setFiltro('tudo')">Tudo</button>
+      <button data-f="produzir" onclick="setFiltro('produzir')">Produzir</button>
+      <button data-f="pronta_entrega" onclick="setFiltro('pronta_entrega')">Pronta entrega</button>
+      <button data-f="posvenda" onclick="setFiltro('posvenda')">Pós-venda</button>
+    </div>
+    <div id="corpo"></div>
+    <div id="atualizado" style="text-align:center;font-size:11px;color:var(--sub);margin-top:10px"></div>
+  </main>
+</div>
+
+<script>
+const SU='https://nuqnlzmmnrrodlalijrb.supabase.co';
+let sb, linhas=[], aba='fazer', filtro='tudo', carregando=false, reg=[];
+function R(l){ reg.push(l); return reg.length-1; }
+
+function esc(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function usernameParaEmail(u){ return (u||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'') + '@estoquemax.internal'; }
+function isoLocal(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function hojeISO(){ return isoLocal(new Date()); }
+function dt(iso){ return new Date(String(iso).slice(0,10)+'T12:00:00'); }
+const DIAS=['dom','seg','ter','qua','qui','sex','sáb'];
+function fmtData(iso){ if(!iso) return 'sem data'; const d=dt(iso); return DIAS[d.getDay()]+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'); }
+// Prazo da producao = 1 dia antes da entrega. Se cair no domingo (ninguem trabalha), vai pro sabado.
+function prazoProducao(iso){
+  if(!iso) return '';
+  const d=dt(iso); d.setDate(d.getDate()-1);
+  if(d.getDay()===0) d.setDate(d.getDate()-1);
+  return isoLocal(d);
+}
+function diasAte(iso){ const h=dt(hojeISO()), d=dt(iso); return Math.round((d-h)/86400000); }
+// cor/situacao pelo prazo de producao
+function situacao(prazo){
+  if(!prazo) return {cor:'#9CA3AF', fundo:'#F3F4F6', txt:'#4B5563', rotulo:'sem data', ordem:9999};
+  const n=diasAte(prazo);
+  if(n<0) return {cor:'#DC2626', fundo:'#FEE2E2', txt:'#991B1B', rotulo:'ATRASADO '+(-n)+' dia(s)', ordem:n, atrasado:true};
+  if(n===0) return {cor:'#EA580C', fundo:'#FFEDD5', txt:'#9A3412', rotulo:'PRAZO É HOJE', ordem:0};
+  if(n===1) return {cor:'#EA580C', fundo:'#FFEDD5', txt:'#9A3412', rotulo:'prazo amanhã', ordem:1};
+  if(n<=3) return {cor:'#CA8A04', fundo:'#FEF9C3', txt:'#854D0E', rotulo:'prazo em '+n+' dias', ordem:n};
+  return {cor:'#16A34A', fundo:'#DCFCE7', txt:'#166534', rotulo:'prazo em '+n+' dias', ordem:n};
+}
+const STATUS_PV={'retirada_devolucao/aberto':'Retirar a peça e devolver','retirada_devolucao/aguardando_retirada':'Aguardando retirada da peça','retirada_devolucao/retirado':'Peça já retirada — consertar e devolver','entrega/aberto':'Somente entrega','/aberto':'Pós-venda'};
+
+// ─── login ───
+async function login(){
+  const em=document.getElementById('em').value, pw=document.getElementById('pw').value, er=document.getElementById('le'), bl=document.getElementById('bl');
+  if(!em||!pw){ er.textContent='Informe usuário e senha.'; er.style.display='block'; return; }
+  er.style.display='none'; bl.textContent='Entrando...'; bl.disabled=true;
+  const {data,error}=await sb.auth.signInWithPassword({email:usernameParaEmail(em),password:pw});
+  if(error){ er.textContent='Usuário ou senha incorretos.'; er.style.display='block'; bl.textContent='Entrar'; bl.disabled=false; return; }
+  const {data:p}=await sb.from('perfis').select('role,nome').eq('id',data.user.id).single();
+  if(!p||!['producao','master'].includes(p.role)){ er.textContent='Este acesso não é da produção.'; er.style.display='block'; await sb.auth.signOut(); bl.textContent='Entrar'; bl.disabled=false; return; }
+  bl.textContent='Entrar'; bl.disabled=false;
+  entrar(p);
+}
+function entrar(p){
+  document.getElementById('titulo').textContent='Produção'+(p&&p.nome?' · '+String(p.nome).split(' ')[0]:'');
+  document.getElementById('ls').style.display='none';
+  document.getElementById('as').style.display='block';
+  carregar(true);
+  setInterval(()=>{ if(!document.hidden) carregar(false); }, 60000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) carregar(false); });
+}
+async function logout(){ await sb.auth.signOut(); location.reload(); }
+
+// ─── dados ───
+async function carregar(manual){
+  if(carregando) return; carregando=true;
+  const btn=document.getElementById('btn-atual'); if(manual) btn.textContent='...';
+  const {data,error}=await sb.rpc('producao_lista');
+  carregando=false; btn.textContent='↻ Atualizar';
+  if(error){ if(manual||!linhas.length) document.getElementById('corpo').innerHTML='<div class="vazio">Não consegui carregar. Confira a internet e toque em Atualizar.</div>'; return; }
+  linhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,cliente:r.cliente,entrega:r.entrega_data,statusRef:r.status_ref,obs:r.obs,key:r.item_key,produto:r.produto,detalhe:r.detalhe,qtd:Number(r.qtd),modo:r.modo,pronta:Number(r.qtd_pronta)}));
+  document.getElementById('atualizado').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  render();
+}
+function setAba(a){ aba=a; ['fazer','prontos','resumo'].forEach(x=>document.getElementById('aba-'+x).classList.toggle('at',x===a)); document.getElementById('chips').style.display=a==='resumo'?'none':'flex'; render(); }
+function setFiltro(f){ filtro=f; document.querySelectorAll('#chips button').forEach(b=>b.classList.toggle('at',b.dataset.f===f)); render(); }
+
+function passaFiltro(l){ return filtro==='tudo' || l.modo===filtro; }
+function agrupar(lista){
+  const mapa=new Map();
+  lista.forEach(l=>{ const k=l.origem+':'+l.id; if(!mapa.has(k)) mapa.set(k,{origem:l.origem,id:l.id,cliente:l.cliente,entrega:l.entrega,statusRef:l.statusRef,obs:l.obs,itens:[]}); mapa.get(k).itens.push(l); });
+  const peds=[...mapa.values()];
+  peds.forEach(p=>{ p.prazo=prazoProducao(p.entrega); p.sit=situacao(p.prazo); p.pendente=p.itens.some(i=>i.pronta<i.qtd); });
+  peds.sort((a,b)=>a.sit.ordem-b.sit.ordem||a.id-b.id);
+  return peds;
+}
+
+// ─── desenho ───
+function render(){
+  const corpo=document.getElementById('corpo');
+  const filtradas=linhas.filter(passaFiltro);
+  if(aba==='resumo'){ corpo.innerHTML=renderResumo(); return; }
+  reg=[];
+  const peds=agrupar(filtradas);
+  const lista=peds.filter(p=>aba==='fazer'?p.pendente:!p.pendente);
+  // contadores nas abas
+  document.getElementById('aba-fazer').textContent='A produzir ('+peds.filter(p=>p.pendente).length+')';
+  document.getElementById('aba-prontos').textContent='Prontos ('+peds.filter(p=>!p.pendente).length+')';
+  let html='';
+  if(aba==='fazer'){
+    const atras=lista.filter(p=>p.sit.atrasado).length;
+    if(atras) html+=`<div class="aviso-atraso">⚠️ ${atras} pedido(s) com o prazo de produção vencido.</div>`;
+  }
+  if(!lista.length) html+=`<div class="vazio">${aba==='fazer'?'🎉 Nada pendente por aqui.':'Nenhum pedido totalmente pronto ainda.'}</div>`;
+  html+=lista.map(cartao).join('');
+  corpo.innerHTML=html;
+}
+function cartao(p){
+  const ehPV=p.origem==='posvenda';
+  const titulo=ehPV?`Pós-venda #${p.id}`:`Pedido #${p.id}`;
+  const sub=ehPV?(STATUS_PV[p.statusRef]||'Pós-venda'):'';
+  const botoes=i=>{
+    const k=R(i);
+    const rotulo=i.modo==='pronta_entrega'?'Separado':'Pronto';
+    if(i.pronta>=i.qtd) return `<div class="feito-msg">✅ ${rotulo==='Separado'?'Separado':'Pronto'}${i.qtd>1?' ('+i.qtd+' de '+i.qtd+')':''}</div><div class="acoes"><button class="b-des" onclick="marcar(${k},${i.pronta-1})">↩ Desfazer</button></div>`;
+    return `<div class="acoes"><button class="b-ok" onclick="marcar(${k},${i.pronta+1})">✔ ${rotulo}${i.qtd>1?' (+1)':''}</button>${i.qtd-i.pronta>1?`<button class="b-todos" onclick="marcar(${k},${i.qtd})">Todos (${i.qtd-i.pronta})</button>`:''}${i.pronta>0?`<button class="b-des" onclick="marcar(${k},${i.pronta-1})">↩ −1</button>`:''}</div>`;
+  };
+  const tag=i=>i.modo==='pronta_entrega'?'<span class="tag tag-r">pronta entrega</span>':(i.modo==='posvenda'?'<span class="tag tag-v">pós-venda</span>':'<span class="tag tag-p">produzir</span>');
+  return `<div class="ped" style="border-left-color:${p.sit.cor}">
+    <div class="ped-top"><div><b>${titulo}</b> · ${esc(p.cliente||'')}${sub?`<div style="font-size:12px;color:var(--sub);font-weight:700">${esc(sub)}</div>`:''}</div><span class="sel" style="background:${p.sit.fundo};color:${p.sit.txt}">${p.sit.rotulo}</span></div>
+    <div class="datas">Entrega: <b>${fmtData(p.entrega)}</b> &nbsp;·&nbsp; Produzir até: <b>${p.prazo?fmtData(p.prazo):'—'}</b></div>
+    ${p.obs?`<div class="obs">🎨 ${esc(p.obs)}</div>`:''}
+    ${p.itens.map(i=>`<div class="it${i.pronta>=i.qtd?' feito':''}"><div class="it-nome">${i.qtd>1?i.qtd+'x ':''}${esc(i.produto)} ${tag(i)}</div>${i.detalhe?`<div class="prog">🔧 ${esc(i.detalhe)}</div>`:''}${i.qtd>1&&i.pronta<i.qtd?`<div class="prog">${i.pronta} de ${i.qtd} prontos</div>`:''}${botoes(i)}</div>`).join('')}
+  </div>`;
+}
+function renderResumo(){
+  const pend=linhas.filter(l=>l.pronta<l.qtd);
+  const mapa=new Map();
+  pend.forEach(l=>{ const k=l.produto; if(!mapa.has(k)) mapa.set(k,{produto:l.produto,modo:l.modo,qtd:0,prazo:''}); const r=mapa.get(k); r.qtd+=l.qtd-l.pronta; const pz=prazoProducao(l.entrega); if(pz&&(!r.prazo||pz<r.prazo)) r.prazo=pz; });
+  const lista=[...mapa.values()].sort((a,b)=>(a.prazo||'9999').localeCompare(b.prazo||'9999')||a.produto.localeCompare(b.produto));
+  if(!lista.length) return '<div class="vazio">🎉 Nada pendente.</div>';
+  const totalProd=lista.filter(r=>r.modo==='produzir'||r.modo==='posvenda').reduce((a,r)=>a+r.qtd,0);
+  return `<div style="font-size:13px;color:var(--sub);margin-bottom:10px">Tudo o que ainda falta, somado por produto (o prazo é o do pedido mais urgente). Peças a produzir/consertar: <b style="color:var(--txt)">${totalProd}</b>.</div>`
+    +lista.map(r=>{ const s=situacao(r.prazo); return `<div class="resumo-linha" style="border-left:6px solid ${s.cor}"><div><b>${esc(r.produto)}</b><div style="font-size:12px;color:var(--sub)">${r.modo==='pronta_entrega'?'pronta entrega':(r.modo==='posvenda'?'pós-venda':'produzir')} · mais urgente: ${r.prazo?fmtData(r.prazo):'sem data'} (${s.rotulo})</div></div><b style="font-size:20px;white-space:nowrap">${r.qtd}x</b></div>`; }).join('');
+}
+
+// ─── marcar pronto ───
+async function marcar(idx,qtd){
+  const l=reg[idx]; if(!l) return; const origem=l.origem, id=l.id, key=l.key;
+  qtd=Math.max(0,Math.min(l.qtd,qtd));
+  const antes=l.pronta; l.pronta=qtd; render();
+  const {error}=await sb.rpc('producao_marcar',{p_origem:origem,p_origem_id:id,p_key:key,p_qtd:qtd});
+  if(error){ l.pronta=antes; render(); alert('Não consegui salvar. Confira a internet e tente de novo.'); carregar(false); }
+}
+
+(async()=>{
+  const cfg=await fetch('/api/config').then(r=>r.json()).catch(()=>({supabaseAnon:''}));
+  sb=supabase.createClient(SU,cfg.supabaseAnon);
+  document.getElementById('pw').addEventListener('keydown',e=>{ if(e.key==='Enter') login(); });
+  const {data:{session}}=await sb.auth.getSession();
+  if(session){
+    const {data:p}=await sb.from('perfis').select('role,nome').eq('id',session.user.id).single();
+    if(p&&['producao','master'].includes(p.role)) entrar(p); else await sb.auth.signOut();
+  }
+})();
+</script>
+</body>
+</html>

@@ -352,7 +352,7 @@
     </button>
     <button onclick="abrirModalAcessos()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-      Acessos de Consulta
+      Acessos (Consulta e Produção)
     </button>
     <button onclick="abrirModalEmpresa()">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
@@ -1095,6 +1095,7 @@
         <div class="field"><label>Tipo</label><select id="prod-tipo"><option value="fabricado">Fabricado</option><option value="revenda">Revenda</option></select></div>
         <div class="field"><label>Categoria</label><select id="prod-cat"><option>Sofá</option><option>Cama Box</option><option>Colchão</option><option>Acessório</option><option>Outro</option></select></div>
       </div>
+      <div class="field"><label>Como aparece para a Produção</label><select id="prod-producao"><option value="">Automático (Fabricado = produzir · Revenda = pronta entrega)</option><option value="produzir">Produzir</option><option value="pronta_entrega">Pronta entrega (só separar)</option><option value="nao_aparece">Não aparece (frete, visita técnica...)</option></select></div>
       <div class="grid3">
         <div class="field"><label>Qtd Atual</label><input id="prod-qtd" type="number" min="0"></div>
         <div class="field"><label>Estoque Mínimo</label><input id="prod-min" type="number" min="0"></div>
@@ -1483,12 +1484,14 @@
 <!-- MODAL ACESSOS DE CONSULTA -->
 <div class="overlay" id="modal-acessos">
   <div class="modal" style="max-width:520px">
-    <div class="modal-header"><h2>Acessos de Consulta</h2><button onclick="fecharModal('acessos')">&times;</button></div>
+    <div class="modal-header"><h2>Acessos de Consulta e Produção</h2><button onclick="fecharModal('acessos')">&times;</button></div>
     <div class="modal-body">
-      <div style="color:var(--sub);font-size:13px;margin-bottom:14px">Acesso só para visualizar: <b>Dashboard de Vendas, Vendas, Entregas, Pós-venda e Campanhas</b>, e exportar PDF de <b>vendas, estoque (sem valores) e campanhas</b>. Não altera nada no sistema. A pessoa entra pela mesma página do Master, com o usuário e a senha criados aqui.</div>
+      <div style="color:var(--sub);font-size:13px;margin-bottom:8px"><b>Consulta</b> — acesso só para visualizar: <b>Dashboard de Vendas, Vendas, Entregas, Pós-venda e Campanhas</b>, e exportar PDF de <b>vendas, estoque (sem valores) e campanhas</b>. Não altera nada no sistema. A pessoa entra pela mesma página do Master, com o usuário e a senha criados aqui.</div>
+      <div style="color:var(--sub);font-size:13px;margin-bottom:14px"><b>Produção</b> — o gerente da produção. Vê só o que precisa produzir (produto, quantidade, cor e prazo, sem valores nem dados do cliente) e marca o que ficou pronto. Entra pelo endereço <b>/producao</b>, com o usuário e a senha criados aqui.</div>
       <div id="acessos-lista" style="margin-bottom:16px"></div>
       <div style="border-top:1.5px solid var(--borda);padding-top:14px">
         <div style="font-weight:700;margin-bottom:10px">Novo acesso</div>
+        <div class="field"><label>Tipo de acesso</label><select id="acesso-tipo"><option value="producao">Produção (gerente)</option><option value="consulta">Consulta (somente leitura)</option></select></div>
         <div class="field"><label>Nome da pessoa</label><input id="acesso-nome" placeholder="Ex: Maria (gerente)"></div>
         <div class="grid2">
           <div class="field"><label>Usuário (login)</label><input id="acesso-usuario" placeholder="Ex: maria" autocomplete="off"></div>
@@ -1680,6 +1683,51 @@ async function carregarTudo(){
     campanhas = ca.data||[];
   } catch(e){ campanhas = []; }
   empresaLogoBase64 = empresa.logoUrl ? await carregarLogoBase64(empresa.logoUrl) : null;
+  buscarProducao(); iniciarVigiaProducao();
+}
+// ─── PRODUCAO (andamento por entrega) ────────────────────────────────────────
+// A lista vem do banco (mesma que o gerente da producao ve). Prazo da producao = 1 dia antes da entrega (domingo vai pro sabado).
+let producaoLinhas=[], vigiaProducao=null;
+async function buscarProducao(){
+  if(typeof modoConsulta!=='undefined' && modoConsulta) return;
+  try{
+    const {data,error}=await sb.rpc('producao_lista');
+    if(error) return;
+    producaoLinhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,key:r.item_key,produto:r.produto,qtd:Number(r.qtd),pronta:Number(r.qtd_pronta),modo:r.modo,entrega:r.entrega_data}));
+    if(document.getElementById('aba-entregas')?.classList.contains('ativo')) renderEntregas();
+  }catch(e){}
+}
+function iniciarVigiaProducao(){
+  if(vigiaProducao) return;
+  vigiaProducao=setInterval(buscarProducao, 60000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) buscarProducao(); });
+}
+function prazoProducaoISO(iso){
+  if(!iso) return '';
+  const d=new Date(String(iso).slice(0,10)+'T12:00:00'); d.setDate(d.getDate()-1);
+  if(d.getDay()===0) d.setDate(d.getDate()-1);
+  return isoLocal(d);
+}
+// resumo da producao de uma entrega (null = nada a produzir / nao se aplica)
+function producaoDaEntrega(e){
+  const origem=e.tipo==='posvenda'?'posvenda':'venda', id=e.tipo==='posvenda'?e.posVendaId:e.vendaId;
+  if(!id) return null;
+  const its=producaoLinhas.filter(l=>l.origem===origem && l.id==id);
+  if(!its.length) return null;
+  const total=its.reduce((a,l)=>a+l.qtd,0), prontos=its.reduce((a,l)=>a+Math.min(l.pronta,l.qtd),0);
+  const prazo=prazoProducaoISO(e.dataISO);
+  return {total,prontos,prazo,itens:its,completo:prontos>=total,atrasado:prontos<total && prazo && prazo<hojeISO()};
+}
+function badgeProducao(e){
+  if(e.status==='entregue'||e.status==='cancelado') return '';
+  const p=producaoDaEntrega(e); if(!p) return '';
+  const tip=p.itens.map(l=>(Math.min(l.pronta,l.qtd)>=l.qtd?'✔ ':'○ ')+l.qtd+'x '+l.produto+(l.qtd>1?' ('+Math.min(l.pronta,l.qtd)+'/'+l.qtd+')':'')).join('\n').replace(/"/g,"'");
+  let cor,txt;
+  if(p.completo){ cor='background:#DCFCE7;color:#166534'; txt='🏭 ✅ Pronto'; }
+  else if(p.atrasado){ cor='background:#FEE2E2;color:#991B1B'; txt='🏭 Atrasado · '+p.prontos+'/'+p.total; }
+  else if(p.prontos>0){ cor='background:#FEF9C3;color:#854D0E'; txt='🏭 Em produção · '+p.prontos+'/'+p.total; }
+  else { cor='background:#F1F5F9;color:#475569'; txt='🏭 Não iniciado · 0/'+p.total; }
+  return `<div title="${tip}" style="display:inline-block;margin-top:4px;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800;${cor}">${txt}</div>`;
 }
 
 // ─── SIDEBAR / NAVEGAÇÃO ──────────────────────────────────────────────────────
@@ -1697,7 +1745,7 @@ function irAba(id){
   if(id==='vendas') renderVendas();
   if(id==='dashvendas') renderDashVendas();
   if(id==='autorizacoes'){ renderAutorizacoes(); buscarSolicitacoes(); }
-  if(id==='entregas'){ renderEntregas(); renderCalendario(); }
+  if(id==='entregas'){ renderEntregas(); renderCalendario(); buscarProducao(); }
   if(id==='produtos') renderProd();
   if(id==='materias') renderMP();
   if(id==='fornecedores') renderFornecedores();
@@ -2575,13 +2623,14 @@ function ajustarCoresProduto(p, nomeCor, delta){
   const cores=coresDe(p).map(c=>c.nome===nomeCor?{...c,qtd:Math.max(0,(Number(c.qtd)||0)+delta)}:c);
   return {cores, qtd:cores.reduce((a,c)=>a+(Number(c.qtd)||0),0)};
 }
-function abrirModalProd(){ editandoProd=null; document.getElementById('modal-prod-titulo').textContent='Novo Produto'; ['prod-nome','prod-qtd','prod-min','prod-custo','prod-preco'].forEach(id=>document.getElementById(id).value=''); document.getElementById('margem-preview').style.display='none'; prodCoresTemp=[]; document.getElementById('prod-cores-texto').value=''; renderProdCores(); document.getElementById('modal-prod').classList.add('open'); }
+function abrirModalProd(){ editandoProd=null; document.getElementById('modal-prod-titulo').textContent='Novo Produto'; ['prod-nome','prod-qtd','prod-min','prod-custo','prod-preco'].forEach(id=>document.getElementById(id).value=''); document.getElementById('prod-producao').value=''; document.getElementById('margem-preview').style.display='none'; prodCoresTemp=[]; document.getElementById('prod-cores-texto').value=''; renderProdCores(); document.getElementById('modal-prod').classList.add('open'); }
 function editarProd(id){
   const p=produtos.find(x=>x.id===id); if(!p) return;
   editandoProd=id;
   document.getElementById('modal-prod-titulo').textContent='Editar Produto';
   document.getElementById('prod-nome').value=p.nome;
   document.getElementById('prod-tipo').value=p.tipo;
+  document.getElementById('prod-producao').value=p.producao_modo||'';
   document.getElementById('prod-cat').value=p.categoria||'';
   document.getElementById('prod-qtd').value=p.qtd;
   document.getElementById('prod-min').value=p.minimo;
@@ -2606,7 +2655,7 @@ async function salvarProd(){
   const cores=prodCoresTemp.filter(c=>c.nome).map(c=>({nome:c.nome,qtd:Math.max(0,Math.floor(Number(c.qtd)||0))}));
   const qtd=cores.length?cores.reduce((a,c)=>a+c.qtd,0):Number(document.getElementById('prod-qtd').value);
   if(!nome||isNaN(qtd)){ alert('Preencha nome e quantidade.'); return; }
-  const obj={nome,tipo:document.getElementById('prod-tipo').value,categoria:document.getElementById('prod-cat').value,unidade:'un',qtd,minimo:Number(document.getElementById('prod-min').value),custo:Number(document.getElementById('prod-custo').value),preco:Number(document.getElementById('prod-preco').value),cores};
+  const obj={nome,tipo:document.getElementById('prod-tipo').value,categoria:document.getElementById('prod-cat').value,unidade:'un',qtd,minimo:Number(document.getElementById('prod-min').value),custo:Number(document.getElementById('prod-custo').value),preco:Number(document.getElementById('prod-preco').value),cores,producao_modo:document.getElementById('prod-producao').value||null};
   const btn=document.getElementById('btn-salvar-prod'); btn.disabled=true;
   if(editandoProd){
     const {data,error}=await sb.from('produtos').update(obj).eq('id',editandoProd).select().single();
@@ -4022,7 +4071,7 @@ function trEntrega(e){
     <td><input type="checkbox" data-sel-ent="${e.id}"${selEntregas.has(e.id)?' checked':''} onchange="toggleSelEntrega(${e.id})"></td>
     <td style="color:var(--sub)">#${e.id}</td><td><b>${e.data}</b></td><td>${badge(e.periodo,'badge-cinza')}</td>
     <td><b>${e.cliente}</b></td><td style="font-size:12px;color:var(--sub);max-width:130px">${e.end||'—'}</td>
-    <td style="font-size:12px;color:var(--sub)">${e.itens||'—'}</td>
+    <td style="font-size:12px;color:var(--sub)">${e.itens||'—'}${badgeProducao(e)?'<div>'+badgeProducao(e)+'</div>':''}</td>
     <td style="font-size:12px">${vend?vend.nome:'<span style="color:var(--sub)">—</span>'}</td>
     <td style="font-size:12px">${ent?`<span style="font-weight:600">${ent.nome}</span>${ent.veiculo?`<div style="font-size:10px;color:var(--sub)">${ent.veiculo}${ent.placa?' · '+ent.placa:''}</div>`:''}`:badge('Não definido','badge-cinza')}</td>
     <td style="font-size:12px;color:var(--sub)">${posv?badge('🔧 Pós-venda'+(e.etapa==='retirada'?' · Retirada':e.etapa==='devolucao'?' · Devolução':e.etapa==='entrega'?' · Entrega':''),'badge-azul'):(e.vendaId?'#'+e.vendaId:'—')}</td>
@@ -5625,9 +5674,9 @@ async function renderAcessos(){
     const out=await chamarAcessoConsulta({acao:'listar'});
     const lista=out.acessos||[];
     el.innerHTML=lista.length?lista.map(a=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border:1.5px solid var(--borda);border-radius:10px;padding:10px 12px;margin-bottom:8px">
-      <div><b>${a.nome||'—'}</b><div style="font-size:12px;color:var(--sub)">Usuário: ${String(a.email||'').split('@')[0]}</div></div>
+      <div><b>${a.nome||'—'}</b> <span class="badge ${a.role==='producao'?'badge-verde':''}" style="font-size:10.5px">${a.role==='producao'?'Produção':'Consulta'}</span><div style="font-size:12px;color:var(--sub)">Usuário: ${String(a.email||'').split('@')[0]}</div></div>
       <div style="display:flex;gap:6px"><button class="btn btn-sm btn-ghost" onclick="trocarSenhaConsulta('${a.id}')">Trocar senha</button><button class="btn btn-sm" style="background:none;border:1.5px solid var(--borda);color:var(--vm)" onclick="excluirAcessoConsulta('${a.id}')">Excluir</button></div>
-    </div>`).join(''):'<div style="color:var(--sub);font-size:13px">Nenhum acesso de consulta criado ainda.</div>';
+    </div>`).join(''):'<div style="color:var(--sub);font-size:13px">Nenhum acesso criado ainda.</div>';
   } catch(e){ el.innerHTML=`<div style="color:var(--vm);font-size:13px">Erro: ${e.message}</div>`; }
 }
 async function criarAcessoConsulta(){
@@ -5638,10 +5687,11 @@ async function criarAcessoConsulta(){
   if(senha.length<6){ alert('A senha deve ter ao menos 6 caracteres.'); return; }
   const btn=document.getElementById('btn-criar-acesso'); btn.disabled=true;
   try{
-    await chamarAcessoConsulta({acao:'criar',username:usuario,password:senha,nome:nome||usuario});
+    await chamarAcessoConsulta({acao:'criar',tipo:document.getElementById('acesso-tipo').value,username:usuario,password:senha,nome:nome||usuario});
     ['acesso-nome','acesso-usuario','acesso-senha'].forEach(id=>{ document.getElementById(id).value=''; });
     await renderAcessos();
-    alert('Acesso criado! A pessoa entra na mesma página do Master com o usuário "'+usuario.toLowerCase().replace(/[^a-z0-9]/g,'')+'" e a senha informada.');
+    const tp=document.getElementById('acesso-tipo').value;
+    alert('Acesso criado! A pessoa entra '+(tp==='producao'?'no endereço /producao':'na mesma página do Master')+' com o usuário "'+usuario.toLowerCase().replace(/[^a-z0-9]/g,'')+'" e a senha informada.');
   } catch(e){ alert('Erro: '+e.message); }
   btn.disabled=false;
 }
