@@ -102,7 +102,7 @@
     <div class="chips" id="chips">
       <button data-f="tudo" class="at" onclick="setFiltro('tudo')">Tudo</button>
       <button data-f="produzir" onclick="setFiltro('produzir')">Produzir</button>
-      <button data-f="pronta_entrega" onclick="setFiltro('pronta_entrega')">Pronta entrega</button>
+      <button data-f="pronta_entrega" onclick="setFiltro('pronta_entrega')">Revenda</button>
       <button data-f="posvenda" onclick="setFiltro('posvenda')">Pós-venda</button>
     </div>
     <div id="corpo"></div>
@@ -226,7 +226,7 @@ function cartao(p){
     const desde=i.inicio?new Date(i.inicio).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
     return `${emProd?`<div class="prog" style="color:#B45309;font-weight:800">🔨 Em produção${desde?' desde '+desde.replace(',',' às'):''}</div>`:''}<div class="acoes"><button class="b-ok" onclick="marcar(${k},${i.pronta+1})">✔ ${rotulo}${i.qtd>1?' (+1)':''}</button>${i.qtd-i.pronta>1?`<button class="b-todos" onclick="marcar(${k},${i.qtd})">Todos (${i.qtd-i.pronta})</button>`:''}${i.pronta>0?`<button class="b-des" onclick="marcar(${k},${i.pronta-1})">↩ −1</button>`:''}${emProd&&i.pronta===0?`<button class="b-des" onclick="iniciar(${k},false)">↩ Não iniciei</button>`:''}</div>`;
   };
-  const tag=i=>(i.modo==='pronta_entrega'?'<span class="tag tag-r">pronta entrega</span>':(i.modo==='posvenda'?'<span class="tag tag-v">pós-venda</span>':'<span class="tag tag-p">produzir</span>'))
+  const tag=i=>(i.modo==='pronta_entrega'?'<span class="tag tag-r">revenda</span>':(i.modo==='posvenda'?'<span class="tag tag-v">pós-venda</span>':'<span class="tag tag-p">produzir</span>'))
     +(i.modo!=='pronta_entrega'&&i.pronta<i.qtd?((i.inicio||i.pronta>0)?'<span class="tag tag-em">em produção</span>':'<span class="tag tag-ni">não iniciado</span>'):'');
   return `<div class="ped" style="border-left-color:${p.sit.cor}">
     <div class="ped-top"><div><b>${titulo}</b> · ${esc(p.cliente||'')}${sub?`<div style="font-size:12px;color:var(--sub);font-weight:700">${esc(sub)}</div>`:''}</div><span class="sel" style="background:${p.sit.fundo};color:${p.sit.txt}">${p.sit.rotulo}</span></div>
@@ -243,7 +243,7 @@ function renderResumo(){
   if(!lista.length) return '<div class="vazio">🎉 Nada pendente.</div>';
   const totalProd=lista.filter(r=>r.modo==='produzir'||r.modo==='posvenda').reduce((a,r)=>a+r.qtd,0);
   return `<div style="font-size:13px;color:var(--sub);margin-bottom:10px">Tudo o que ainda falta, somado por produto (o prazo é o do pedido mais urgente). Peças a produzir/consertar: <b style="color:var(--txt)">${totalProd}</b>.</div>`
-    +lista.map(r=>{ const s=situacao(r.prazo); return `<div class="resumo-linha" style="border-left:6px solid ${s.cor}"><div><b>${esc(r.produto)}</b><div style="font-size:12px;color:var(--sub)">${r.modo==='pronta_entrega'?'pronta entrega':(r.modo==='posvenda'?'pós-venda':'produzir')} · mais urgente: ${r.prazo?fmtData(r.prazo):'sem data'} (${s.rotulo})</div></div><b style="font-size:20px;white-space:nowrap">${r.qtd}x</b></div>`; }).join('');
+    +lista.map(r=>{ const s=situacao(r.prazo); return `<div class="resumo-linha" style="border-left:6px solid ${s.cor}"><div><b>${esc(r.produto)}</b><div style="font-size:12px;color:var(--sub)">${r.modo==='pronta_entrega'?'revenda':(r.modo==='posvenda'?'pós-venda':'produzir')} · mais urgente: ${r.prazo?fmtData(r.prazo):'sem data'} (${s.rotulo})</div></div><b style="font-size:20px;white-space:nowrap">${r.qtd}x</b></div>`; }).join('');
 }
 
 // ─── calendario da semana (igual ao das Entregas; cada pedido aparece no dia da entrega) ───
