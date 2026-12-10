@@ -43,6 +43,19 @@
   .vazio{background:#fff;border:1.5px dashed var(--borda);border-radius:12px;padding:30px;text-align:center;color:var(--sub)}
   .resumo-linha{background:#fff;border:1.5px solid var(--borda);border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px}
   .aviso-atraso{background:#FEE2E2;border:1.5px solid #FECACA;color:#991B1B;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:700;margin-bottom:12px}
+  .cal-card{background:#fff;border:1.5px solid var(--borda);border-radius:12px;padding:10px;margin-bottom:12px}
+  .cal-top{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px}
+  .cal-top b{font-size:14px}
+  .cal-top button{background:#fff;border:1.5px solid var(--borda);border-radius:8px;padding:5px 11px;font-size:13px;font-weight:700;cursor:pointer;color:var(--txt)}
+  #cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+  .cal-dia{border:2px solid var(--borda);border-radius:9px;padding:5px;min-height:84px;cursor:pointer;background:#fff;overflow:hidden}
+  .cal-dia .dsem{font-size:10px;font-weight:700;color:var(--sub)}
+  .cal-dia .dnum{font-size:16px;font-weight:800;margin-bottom:3px}
+  .cal-chip{border-radius:4px;padding:2px 4px;font-size:10px;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+  .cal-n{display:none;border-radius:20px;padding:1px 0;font-size:11px;font-weight:800;text-align:center;margin-top:2px}
+  .filtro-dia{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#DBEAFE;border:1.5px solid #93C5FD;color:#1E40AF;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;margin-bottom:12px}
+  .filtro-dia button{background:#1E40AF;color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer}
+  @media(max-width:560px){ .cal-chip{display:none} .cal-n{display:block} .cal-dia{min-height:62px;padding:4px} #cal{gap:3px} }
   .lw{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--azul)}
   .lb{background:#fff;border-radius:20px;padding:28px 24px;width:100%;max-width:380px;text-align:center}
   .lb h1{font-size:24px;font-weight:800;color:var(--azul);margin-bottom:4px}
@@ -71,6 +84,16 @@
 <div id="as" style="display:none">
   <div class="tp"><h1 id="titulo">Produção</h1><button onclick="carregar(true)" id="btn-atual">↻ Atualizar</button><button onclick="logout()">Sair</button></div>
   <main>
+    <div class="cal-card">
+      <div class="cal-top">
+        <b>📅 Semana de entregas</b>
+        <div style="display:flex;gap:5px;align-items:center"><button onclick="navSemana(-1)">◀</button><span id="semana-label" style="font-weight:700;font-size:12px;min-width:112px;text-align:center"></span><button onclick="navSemana(1)">▶</button><button onclick="irHoje()">Hoje</button></div>
+      </div>
+      <div id="cal"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--sub);margin-top:8px"><span>🔵 não iniciado</span><span>🟡 em produção</span><span>🟢 pronto</span><span>🔴 atrasado</span><span>🟣 pós-venda</span></div>
+      <div style="font-size:11px;color:var(--sub);margin-top:4px">Toque em um dia para ver só os pedidos dele. O prazo da produção é 1 dia antes da entrega.</div>
+    </div>
+    <div id="filtro-dia"></div>
     <div class="abas">
       <button id="aba-fazer" class="at" onclick="setAba('fazer')">A produzir</button>
       <button id="aba-prontos" onclick="setAba('prontos')">Prontos</button>
@@ -89,7 +112,7 @@
 
 <script>
 const SU='https://nuqnlzmmnrrodlalijrb.supabase.co';
-let sb, linhas=[], aba='fazer', filtro='tudo', carregando=false, reg=[];
+let sb, linhas=[], aba='fazer', filtro='tudo', carregando=false, reg=[], semOffset=0, diaFiltro='';
 function R(l){ reg.push(l); return reg.length-1; }
 
 function esc(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -169,9 +192,12 @@ function agrupar(lista){
 function render(){
   const corpo=document.getElementById('corpo');
   const filtradas=linhas.filter(passaFiltro);
-  if(aba==='resumo'){ corpo.innerHTML=renderResumo(); return; }
+  if(aba==='resumo'){ renderCal(); document.getElementById('filtro-dia').innerHTML=''; corpo.innerHTML=renderResumo(); return; }
   reg=[];
-  const peds=agrupar(filtradas);
+  renderCal();
+  const peds=agrupar(filtradas).filter(p=>!diaFiltro||String(p.entrega).slice(0,10)===diaFiltro);
+  const fd=document.getElementById('filtro-dia');
+  fd.innerHTML=diaFiltro?`<div class="filtro-dia"><span>Mostrando só as entregas de ${fmtData(diaFiltro)}</span><button onclick="filtrarDia('${diaFiltro}')">✕ Ver todas</button></div>`:'';
   const lista=peds.filter(p=>aba==='fazer'?p.pendente:!p.pendente);
   // contadores nas abas
   document.getElementById('aba-fazer').textContent='A produzir ('+peds.filter(p=>p.pendente).length+')';
@@ -218,6 +244,42 @@ function renderResumo(){
   const totalProd=lista.filter(r=>r.modo==='produzir'||r.modo==='posvenda').reduce((a,r)=>a+r.qtd,0);
   return `<div style="font-size:13px;color:var(--sub);margin-bottom:10px">Tudo o que ainda falta, somado por produto (o prazo é o do pedido mais urgente). Peças a produzir/consertar: <b style="color:var(--txt)">${totalProd}</b>.</div>`
     +lista.map(r=>{ const s=situacao(r.prazo); return `<div class="resumo-linha" style="border-left:6px solid ${s.cor}"><div><b>${esc(r.produto)}</b><div style="font-size:12px;color:var(--sub)">${r.modo==='pronta_entrega'?'pronta entrega':(r.modo==='posvenda'?'pós-venda':'produzir')} · mais urgente: ${r.prazo?fmtData(r.prazo):'sem data'} (${s.rotulo})</div></div><b style="font-size:20px;white-space:nowrap">${r.qtd}x</b></div>`; }).join('');
+}
+
+// ─── calendario da semana (igual ao das Entregas; cada pedido aparece no dia da entrega) ───
+function navSemana(d){ semOffset+=d; renderCal(); }
+function irHoje(){ semOffset=0; renderCal(); }
+function filtrarDia(iso){ diaFiltro=(diaFiltro===iso)?'':iso; render(); }
+function renderCal(){
+  const hoje=dt(hojeISO());
+  const ini=new Date(hoje); ini.setDate(hoje.getDate()-hoje.getDay()+semOffset*7);
+  const nomes=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  const peds=agrupar(linhas);
+  let html='';
+  for(let d=0;d<7;d++){
+    const dia=new Date(ini); dia.setDate(ini.getDate()+d);
+    const iso=isoLocal(dia), ehHoje=dia.getTime()===hoje.getTime();
+    const doDia=peds.filter(p=>String(p.entrega).slice(0,10)===iso);
+    const estado=p=>{
+      if(!p.pendente) return {bg:'#DCFCE7',cor:'#166534'};
+      if(p.origem==='posvenda') return {bg:'#EDE9FE',cor:'#6D28D9'};
+      if(p.sit.atrasado) return {bg:'#FEE2E2',cor:'#991B1B'};
+      if(p.itens.some(i=>i.inicio||i.pronta>0)) return {bg:'#FEF9C3',cor:'#854D0E'};
+      return {bg:'#DBEAFE',cor:'#1E40AF'};
+    };
+    const marcado=iso===diaFiltro;
+    const borda=marcado?'#1A2540':ehHoje?'var(--azul)':doDia.length?'#16A34A':'var(--borda)';
+    const fundo=marcado?'#F1F5F9':ehHoje?'#EFF6FF':doDia.length?'#F0FDF4':'#fff';
+    const pend=doDia.filter(p=>p.pendente).length;
+    html+=`<div class="cal-dia" style="border-color:${borda};background:${fundo}" onclick="filtrarDia('${iso}')">
+      <div class="dsem">${nomes[d]}</div><div class="dnum" style="color:${ehHoje?'var(--azul)':'var(--txt)'}">${dia.getDate()}</div>
+      ${doDia.map(p=>{ const e=estado(p); return `<div class="cal-chip" style="background:${e.bg};color:${e.cor}" title="${esc((p.origem==='posvenda'?'Pós-venda #':'Pedido #')+p.id+' · '+(p.cliente||''))}">${p.origem==='posvenda'?'🔧 ':''}#${p.id} ${esc(String(p.cliente||'').split(' ')[0])}</div>`; }).join('')}
+      ${doDia.length?`<div class="cal-n" style="background:${pend?'#DBEAFE':'#DCFCE7'};color:${pend?'#1E40AF':'#166534'}">${doDia.length}</div>`:'<div style="font-size:10px;color:var(--borda)">livre</div>'}
+    </div>`;
+  }
+  const fim=new Date(ini); fim.setDate(ini.getDate()+6);
+  document.getElementById('semana-label').textContent=ini.toLocaleDateString('pt-BR',{day:'2-digit',month:'short'})+' – '+fim.toLocaleDateString('pt-BR',{day:'2-digit',month:'short'});
+  document.getElementById('cal').innerHTML=html;
 }
 
 // ─── marcar pronto ───
