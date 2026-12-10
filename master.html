@@ -468,6 +468,8 @@
     <div class="toolbar" style="margin-bottom:14px">
       <select id="dp-periodo" onchange="renderDashProducao()"><option value="7">Produtividade: últimos 7 dias</option><option value="30" selected>Produtividade: últimos 30 dias</option></select>
       <button class="btn btn-ghost" onclick="renderDashProducao(true)">↻ Atualizar</button>
+      <input type="date" id="rel-dia" title="Dia do relatório">
+      <button class="btn btn-primary" onclick="relatorioProducaoDia()">📄 Relatório do produzido no dia</button>
     </div>
     <div id="dp-conteudo"></div>
   </div>
@@ -1745,9 +1747,52 @@ function badgeProducao(e){
 }
 
 // ─── DASHBOARD DE PRODUCAO ───────────────────────────────────────────────────
+// ─── RELATORIO DO QUE FOI PRODUZIDO NO DIA ───────────────────────────────────
+async function relatorioProducaoDia(){
+  const dia=document.getElementById('rel-dia').value||hojeISO();
+  // abre a janela ja no clique (se abrir depois da consulta o celular bloqueia)
+  const janela=window.open('','_blank');
+  if(!janela){ alert('Não consegui abrir o relatório. Libere os pop-ups para este site.'); return; }
+  janela.document.write('<p style="font-family:Arial;padding:20px">Gerando relatório...</p>');
+  const [{data,error},emp]=await Promise.all([sb.rpc('producao_relatorio_dia',{p_dia:dia}), sb.from('empresa').select('nome').eq('id',1).maybeSingle()]);
+  if(error){ janela.close(); alert('Não consegui gerar o relatório. Confira a internet e tente de novo.'); return; }
+  const h=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const nomeEmp=(emp&&emp.data&&emp.data.nome)||'EstoqueMax';
+  const lista=data||[];
+  const produzidos=lista.filter(r=>r.modo!=='pronta_entrega');
+  const revenda=lista.filter(r=>r.modo==='pronta_entrega');
+  const soma=a=>a.reduce((x,r)=>x+Number(r.qtd),0);
+  const dataLonga=new Date(dia+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+  const tabela=a=>'<table><thead><tr><th>Hora</th><th>Pedido</th><th>Cliente</th><th>Produto</th><th>Cor / Observação</th><th class="n">Qtd</th></tr></thead><tbody>'
+    +a.map(r=>'<tr><td>'+new Date(r.hora).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'</td><td>'+(r.origem==='posvenda'?'Pós-venda ':'')+'#'+r.origem_id+'</td><td>'+h(r.cliente)+'</td><td><b>'+h(r.produto)+'</b></td><td class="o">'+h(r.obs)+'</td><td class="n"><b>'+r.qtd+'</b></td></tr>').join('')
+    +'</tbody></table>';
+  const porProduto={}; produzidos.forEach(r=>{ porProduto[r.produto]=(porProduto[r.produto]||0)+Number(r.qtd); });
+  const resumo=Object.entries(porProduto).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+  let corpo='';
+  if(!lista.length) corpo='<p class="vazio">Nada foi marcado como pronto neste dia.</p>';
+  else {
+    if(produzidos.length) corpo+='<h2>Resumo por produto</h2><table><thead><tr><th>Produto</th><th class="n">Qtd</th></tr></thead><tbody>'+resumo.map(x=>'<tr><td>'+h(x[0])+'</td><td class="n"><b>'+x[1]+'</b></td></tr>').join('')+'</tbody></table><h2>Produzido no dia (detalhado)</h2>'+tabela(produzidos);
+    if(revenda.length) corpo+='<h2>Revenda separada no dia</h2>'+tabela(revenda);
+  }
+  const html='<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Produção '+dia+'</title><style>'
+    +'*{box-sizing:border-box;margin:0;padding:0} body{font-family:Segoe UI,Arial,sans-serif;color:#1A2540;font-size:12px;padding:18px}'
+    +'h1{font-size:18px;margin-bottom:2px} h2{font-size:13px;margin:18px 0 6px} .sub{color:#5A6A8A}'
+    +'.cx{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap} .cx div{border:1.5px solid #D1D9E6;border-radius:10px;padding:8px 14px;min-width:130px} .cx b{display:block;font-size:22px}'
+    +'table{width:100%;border-collapse:collapse} th{background:#F0F4F8;text-align:left;font-size:10.5px;text-transform:uppercase;color:#5A6A8A;padding:5px 6px;border-bottom:1px solid #D1D9E6;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    +'td{padding:5px 6px;border-bottom:1px solid #E8EDF5;vertical-align:top} .n{text-align:right;width:44px} .o{font-size:11px;color:#5A6A8A} .vazio{margin-top:24px;font-size:14px;color:#5A6A8A}'
+    +'button{margin-top:12px;background:#1E4D8C;color:#fff;border:none;border-radius:8px;padding:10px 20px;font-size:14px;font-weight:700;cursor:pointer}'
+    +'@media print{body{padding:0} button{display:none}} @page{size:A4;margin:12mm}</style></head><body>'
+    +'<h1>'+h(nomeEmp)+' — Relatório de Produção</h1><div class="sub">'+dataLonga.charAt(0).toUpperCase()+dataLonga.slice(1)+'</div>'
+    +'<button onclick="window.print()">Imprimir / Salvar em PDF</button>'
+    +'<div class="cx"><div>Peças produzidas<b>'+soma(produzidos)+'</b></div><div>Revenda separada<b>'+soma(revenda)+'</b></div><div>Pedidos<b>'+new Set(lista.map(r=>r.origem+r.origem_id)).size+'</b></div></div>'
+    +corpo
+    +'<div class="sub" style="margin-top:20px;font-size:10px">Gerado pelo EstoqueMax em '+new Date().toLocaleString('pt-BR')+'</div></body></html>';
+  janela.document.open(); janela.document.write(html); janela.document.close();
+}
 let producaoLog=[];
 async function renderDashProducao(atualizar){
   const el=document.getElementById('dp-conteudo'); if(!el) return;
+  const relDia=document.getElementById('rel-dia'); if(relDia&&!relDia.value) relDia.value=hojeISO();
   if(atualizar||!producaoLinhas.length) await buscarProducao();
   const dias=Number(document.getElementById('dp-periodo').value)||30;
   const desde=new Date(); desde.setHours(0,0,0,0); desde.setDate(desde.getDate()-(dias-1));
