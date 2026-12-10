@@ -305,6 +305,10 @@
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
       Entregas
     </button>
+    <button onclick="irAba('producao')">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="M5 20V9l5 3V9l5 3V5h4v15"/></svg>
+      Dashboard de Produção
+    </button>
     <button onclick="irAba('posvenda')">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
       Pós-venda <span id="badge-posvenda" style="display:none;margin-left:6px;min-width:18px;text-align:center;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:800;color:#fff"></span>
@@ -457,6 +461,15 @@
       <input type="date" id="dv-data-ate" style="display:none" onchange="renderDashVendas()">
     </div>
     <div id="dv-conteudo"></div>
+  </div>
+
+  <!-- DASHBOARD DE PRODUCAO -->
+  <div id="aba-producao" class="aba">
+    <div class="toolbar" style="margin-bottom:14px">
+      <select id="dp-periodo" onchange="renderDashProducao()"><option value="7">Produtividade: últimos 7 dias</option><option value="30" selected>Produtividade: últimos 30 dias</option></select>
+      <button class="btn btn-ghost" onclick="renderDashProducao(true)">↻ Atualizar</button>
+    </div>
+    <div id="dp-conteudo"></div>
   </div>
 
   <!-- PRODUTOS -->
@@ -1693,7 +1706,7 @@ async function buscarProducao(){
   try{
     const {data,error}=await sb.rpc('producao_lista');
     if(error) return;
-    producaoLinhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,key:r.item_key,produto:r.produto,qtd:Number(r.qtd),pronta:Number(r.qtd_pronta),iniciado:!!r.iniciado_em,modo:r.modo,entrega:r.entrega_data}));
+    producaoLinhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,cliente:r.cliente,statusRef:r.status_ref,key:r.item_key,produto:r.produto,qtd:Number(r.qtd),pronta:Number(r.qtd_pronta),iniciado:!!r.iniciado_em,modo:r.modo,entrega:r.entrega_data}));
     if(document.getElementById('aba-entregas')?.classList.contains('ativo')) renderEntregas();
   }catch(e){}
 }
@@ -1731,8 +1744,112 @@ function badgeProducao(e){
   return `<div title="${tip}" style="display:inline-block;margin-top:4px;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800;${cor}">${txt}</div>`;
 }
 
+// ─── DASHBOARD DE PRODUCAO ───────────────────────────────────────────────────
+let producaoLog=[];
+async function renderDashProducao(atualizar){
+  const el=document.getElementById('dp-conteudo'); if(!el) return;
+  if(atualizar||!producaoLinhas.length) await buscarProducao();
+  const dias=Number(document.getElementById('dp-periodo').value)||30;
+  const desde=new Date(); desde.setHours(0,0,0,0); desde.setDate(desde.getDate()-(dias-1));
+  try{
+    const {data}=await sb.from('producao_log').select('*').gte('em',desde.toISOString()).order('em',{ascending:true});
+    producaoLog=data||[];
+  }catch(e){ producaoLog=[]; }
+  const hoje=hojeISO();
+  const amanha=(()=>{ const d=new Date(hoje+'T12:00:00'); d.setDate(d.getDate()+1); return isoLocal(d); })();
+  const L=producaoLinhas;
+  const ehProd=l=>l.modo!=='pronta_entrega';
+  const pend=l=>l.pronta<l.qtd;
+  const comecou=l=>l.iniciado||l.pronta>0;
+  const aProduzir=L.filter(l=>ehProd(l)&&pend(l));
+  const naoIni=aProduzir.filter(l=>!comecou(l));
+  const emProd=aProduzir.filter(comecou);
+  const prontos=L.filter(l=>!pend(l));
+  const revendaSep=L.filter(l=>!ehProd(l)&&pend(l));
+  const pecasFaltam=aProduzir.reduce((a,l)=>a+(l.qtd-l.pronta),0);
+  // pedidos (venda/pos-venda) agrupados
+  const mapa=new Map();
+  L.forEach(l=>{ const k=l.origem+':'+l.id; if(!mapa.has(k)) mapa.set(k,{origem:l.origem,id:l.id,cliente:l.cliente,entrega:l.entrega,statusRef:l.statusRef,itens:[]}); mapa.get(k).itens.push(l); });
+  const peds=[...mapa.values()].map(p=>({...p,prazo:prazoProducaoISO(p.entrega),pendente:p.itens.some(pend)}));
+  const atrasados=peds.filter(p=>p.pendente&&p.prazo&&p.prazo<hoje);
+  const kpis=[
+    {l:'Peças a produzir',v:pecasFaltam,s:aProduzir.length+' item(ns) em '+new Set(aProduzir.map(l=>l.origem+l.id)).size+' pedido(s)',cor:'#2E6BC4'},
+    {l:'Não iniciados',v:naoIni.length,s:'itens que ninguém começou',cor:'#6B7280'},
+    {l:'Em produção',v:emProd.length,s:'itens em andamento',cor:'#CA8A04'},
+    {l:'Prontos',v:prontos.length,s:'itens prontos aguardando entrega',cor:'#22A05B'},
+    {l:'Pedidos atrasados',v:atrasados.length,s:'prazo de produção vencido',cor:'#B91C1C'},
+    {l:'Revenda a separar',v:revendaSep.length,s:'itens de revenda (só separar)',cor:'#7C3AED'},
+  ];
+  const kpiHtml=`<div class="kpi-grid" style="margin-bottom:16px">${kpis.map(k=>`<div class="kpi" style="border-left:5px solid ${k.cor}"><div class="kpi-label">${k.l}</div><div class="kpi-valor">${k.v}</div><div class="kpi-sub">${k.s}</div></div>`).join('')}</div>`;
+
+  // carga por dia de prazo (proximos 14 dias + atrasadas)
+  const porDia={}; let semData=0, atrasPecas=0;
+  aProduzir.forEach(l=>{
+    const pz=prazoProducaoISO(l.entrega); const falta=l.qtd-l.pronta;
+    if(!pz){ semData+=falta; return; }
+    if(pz<hoje) atrasPecas+=falta; else porDia[pz]=(porDia[pz]||0)+falta;
+  });
+  const linhasDia=[];
+  if(atrasPecas) linhasDia.push({r:'⚠️ Atrasadas',v:atrasPecas,cor:'#DC2626'});
+  for(let i=0;i<14;i++){
+    const d=new Date(hoje+'T12:00:00'); d.setDate(d.getDate()+i); if(d.getDay()===0) continue;
+    const iso=isoLocal(d);
+    const nm=['dom','seg','ter','qua','qui','sex','sáb'][d.getDay()];
+    linhasDia.push({r:(i===0?'Hoje · ':i===1?'Amanhã · ':'')+nm+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'),v:porDia[iso]||0,cor:i===0?'#EA580C':i===1?'#CA8A04':'#2E6BC4'});
+  }
+  const maxDia=Math.max(1,...linhasDia.map(x=>x.v));
+  const barra=(x,max)=>`<div style="display:grid;grid-template-columns:130px 1fr 36px;gap:8px;align-items:center;margin-bottom:5px;font-size:12px"><span style="color:var(--sub);white-space:nowrap">${x.r}</span><div style="background:#EEF2F7;border-radius:6px;height:16px;overflow:hidden"><div style="width:${x.v/max*100}%;height:100%;background:${x.cor};border-radius:6px"></div></div><b style="text-align:right">${x.v}</b></div>`;
+  const cargaHtml=dvCard('📅 Carga por prazo de produção (peças)',linhasDia.map(x=>barra(x,maxDia)).join('')+(semData?`<div style="font-size:11.5px;color:var(--sub);margin-top:6px">+ ${semData} peça(s) de pedidos sem data de entrega.</div>`:'')+`<div style="font-size:11px;color:var(--sub);margin-top:6px">O prazo da produção é 1 dia antes da entrega (domingo vai para o sábado).</div>`);
+
+  // ranking de produtos pendentes
+  const rank=(lista)=>{ const m={}; lista.forEach(l=>{ m[l.produto]=(m[l.produto]||0)+(l.qtd-l.pronta); }); return Object.entries(m).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])); };
+  const rk=rank(aProduzir).slice(0,10), maxRk=Math.max(1,...rk.map(x=>x[1]));
+  const rkHtml=dvCard('🏆 O que mais falta produzir',rk.length?rk.map(([n,q])=>barra({r:n.length>26?n.slice(0,25)+'…':n,v:q,cor:'#1E4D8C'},maxRk)).join('').replace(/130px/g,'190px'):'<div style="color:var(--sub);font-size:13px">Nada pendente.</div>');
+
+  // pedidos em risco (prazo hoje/amanha ou vencido, com item de producao nao iniciado)
+  const risco=peds.filter(p=>p.prazo&&p.prazo<=amanha&&p.itens.some(l=>ehProd(l)&&pend(l)&&!comecou(l)))
+    .sort((a,b)=>a.prazo.localeCompare(b.prazo)||a.id-b.id);
+  const riscoHtml=dvCard('🚨 Em risco: prazo hoje, amanhã ou vencido e ainda não iniciados',risco.length?risco.map(p=>{
+    const n=Math.round((new Date(p.prazo+'T12:00:00')-new Date(hoje+'T12:00:00'))/86400000);
+    const rot=n<0?'<b style="color:#B91C1C">atrasado '+(-n)+' dia(s)</b>':n===0?'<b style="color:#EA580C">prazo hoje</b>':'<b style="color:#CA8A04">prazo amanhã</b>';
+    const nomes=p.itens.filter(l=>ehProd(l)&&pend(l)&&!comecou(l)).map(l=>l.qtd+'x '+l.produto).join(' · ');
+    return `<div style="border:1.5px solid var(--borda);border-radius:10px;padding:8px 12px;margin-bottom:6px;font-size:12.5px"><div style="display:flex;justify-content:space-between;gap:8px"><span><b>${p.origem==='posvenda'?'🔧 Pós-venda':'Pedido'} #${p.id}</b> · ${p.cliente||''}</span><span>${rot} · entrega ${fmtDataBR(String(p.entrega).slice(0,10))}</span></div><div style="color:var(--sub);margin-top:2px">${nomes}</div></div>`;
+  }).join(''):'<div style="color:#166534;font-size:13px;font-weight:700">✅ Nenhum pedido em risco.</div>');
+
+  // produtividade (do historico de marcacoes)
+  const liquido=producaoLog.filter(r=>r.tipo==='pronto'||r.tipo==='desfez');
+  const porDiaProd={}; liquido.forEach(r=>{ const d=isoLocal(new Date(r.em)); porDiaProd[d]=(porDiaProd[d]||0)+r.delta; });
+  const diasLista=[]; for(let i=dias-1;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); diasLista.push(isoLocal(d)); }
+  const totalPecas=diasLista.reduce((a,d)=>a+Math.max(0,porDiaProd[d]||0),0);
+  const maxP=Math.max(1,...diasLista.map(d=>porDiaProd[d]||0));
+  const colunas=diasLista.map(d=>{ const v=Math.max(0,porDiaProd[d]||0); const dt=new Date(d+'T12:00:00');
+    return `<div title="${fmtDataBR(d)}: ${v} peça(s)" style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:110px"><span style="font-size:10px;font-weight:700">${v||''}</span><div style="width:80%;background:${d===hoje?'#EA580C':'#22A05B'};border-radius:4px 4px 0 0;height:${v/maxP*80}px;min-height:${v?3:0}px"></div><span style="font-size:9.5px;color:var(--sub);margin-top:3px">${dias<=7?['D','S','T','Q','Q','S','S'][dt.getDay()]+'<br>':''}${dt.getDate()}</span></div>`; }).join('');
+  // tempo medio entre iniciar e ficar pronto (por produto)
+  const tempos={}; producaoLog.filter(r=>r.completou&&r.iniciado_em).forEach(r=>{ const h=(new Date(r.em)-new Date(r.iniciado_em))/3600000; if(h<0) return; (tempos[r.produto]=tempos[r.produto]||[]).push(h); });
+  const fmtH=h=>h<1?Math.max(1,Math.round(h*60))+' min':h<48?h.toFixed(1).replace('.',',')+' h':(h/24).toFixed(1).replace('.',',')+' dias';
+  const tempoLinhas=Object.entries(tempos).map(([n,a])=>[n,a.reduce((x,y)=>x+y,0)/a.length,a.length]).sort((a,b)=>b[2]-a[2]).slice(0,8);
+  const prodHtml=dvCard('⚙️ Produtividade','<div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px"><div><div style="font-size:11px;color:var(--sub);font-weight:700;text-transform:uppercase">Peças prontas no período</div><div style="font-size:24px;font-weight:800">'+totalPecas+'</div></div><div><div style="font-size:11px;color:var(--sub);font-weight:700;text-transform:uppercase">Média por dia</div><div style="font-size:24px;font-weight:800">'+(totalPecas/dias).toFixed(1).replace('.',',')+'</div></div></div>'
+    +'<div style="display:flex;gap:2px;align-items:flex-end">'+colunas+'</div>'
+    +'<div style="font-weight:700;font-size:12.5px;margin:14px 0 6px">Tempo médio entre iniciar e ficar pronto</div>'
+    +(tempoLinhas.length?tempoLinhas.map(([n,h,q])=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;border-bottom:1px solid var(--borda);padding:4px 0"><span>${n.length>40?n.slice(0,39)+'…':n} <span style="color:var(--sub)">(${q} vez${q>1?'es':''})</span></span><b>${fmtH(h)}</b></div>`).join(''):'<div style="font-size:12px;color:var(--sub)">Ainda sem dados: aparece quando o gerente usar o botão ▶ Iniciar e depois marcar Pronto.</div>')
+    +'<div style="font-size:11px;color:var(--sub);margin-top:6px">O histórico começa a contar a partir do uso do sistema de produção.</div>');
+
+  // pos-venda na fabrica
+  const pv=peds.filter(p=>p.origem==='posvenda'&&p.pendente);
+  const rotPV=s=>({'retirada_devolucao/aguardando_retirada':'Aguardando retirada','retirada_devolucao/retirado':'Em conserto (peça retirada)','retirada_devolucao/aberto':'Aberto','entrega/aberto':'Somente entrega'}[s]||'Aberto');
+  const pvHtml=dvCard('🔧 Pós-venda na fábrica ('+pv.length+')',pv.length?pv.sort((a,b)=>(a.prazo||'9999').localeCompare(b.prazo||'9999')).map(p=>{
+    const atras=p.prazo&&p.prazo<hoje;
+    return `<div style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--borda);padding:5px 0;font-size:12.5px"><span><b>#${p.id}</b> · ${p.cliente||''}<span style="color:var(--sub)"> — ${rotPV(p.statusRef)} · ${p.itens[0].produto}</span></span><b style="color:${atras?'#B91C1C':'var(--txt)'};white-space:nowrap">${p.prazo?(atras?'atrasado · ':'')+fmtDataBR(p.prazo):'sem data'}</b></div>`;
+  }).join(''):'<div style="color:var(--sub);font-size:13px">Nenhum pós-venda em aberto.</div>');
+
+  el.innerHTML=kpiHtml
+    +'<div class="grid2" style="margin-bottom:16px;align-items:start">'+cargaHtml+rkHtml+'</div>'
+    +'<div style="margin-bottom:16px">'+riscoHtml+'</div>'
+    +'<div class="grid2" style="align-items:start">'+prodHtml+pvHtml+'</div>';
+}
+
 // ─── SIDEBAR / NAVEGAÇÃO ──────────────────────────────────────────────────────
-const NOMES_ABAS = { autorizacoes:'Autorizações', dashboard:'Dashboard', dashvendas:'Dashboard de Vendas', vendas:'Vendas', entregas:'Entregas', posvenda:'Pós-venda', funcionarios:'Funcionários', campanhas:'Campanhas', produtos:'Produtos', materias:'Matérias-Primas', fornecedores:'Fornecedores', alertas:'Alertas', exportar:'Exportar PDF', backup:'Backup' };
+const NOMES_ABAS = { producao:'Dashboard de Produção', autorizacoes:'Autorizações', dashboard:'Dashboard', dashvendas:'Dashboard de Vendas', vendas:'Vendas', entregas:'Entregas', posvenda:'Pós-venda', funcionarios:'Funcionários', campanhas:'Campanhas', produtos:'Produtos', materias:'Matérias-Primas', fornecedores:'Fornecedores', alertas:'Alertas', exportar:'Exportar PDF', backup:'Backup' };
 function abrirSidebar(){ document.getElementById('sidebar').classList.add('open'); document.getElementById('sidebar-overlay').classList.add('show'); }
 function fecharSidebar(){ document.getElementById('sidebar').classList.remove('open'); document.getElementById('sidebar-overlay').classList.remove('show'); }
 function irAba(id){
@@ -1747,6 +1864,7 @@ function irAba(id){
   if(id==='dashvendas') renderDashVendas();
   if(id==='autorizacoes'){ renderAutorizacoes(); buscarSolicitacoes(); }
   if(id==='entregas'){ renderEntregas(); renderCalendario(); buscarProducao(); }
+  if(id==='producao') renderDashProducao(true);
   if(id==='produtos') renderProd();
   if(id==='materias') renderMP();
   if(id==='fornecedores') renderFornecedores();
