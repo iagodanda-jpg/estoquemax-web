@@ -7,6 +7,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="etiquetas.js"></script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -470,6 +471,11 @@
       <button class="btn btn-ghost" onclick="renderDashProducao(true)">↻ Atualizar</button>
       <input type="date" id="rel-dia" title="Dia do relatório">
       <button class="btn btn-primary" onclick="relatorioProducaoDia()">📄 Relatório do produzido no dia</button>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <div style="font-weight:800;font-size:14px;margin-bottom:10px">🏷️ Imprimir etiquetas</div>
+      <div class="toolbar" style="margin-bottom:8px"><input type="search" id="dp-etq-busca" oninput="renderEtiquetasMaster()" placeholder="Buscar cliente, nº do pedido ou cidade..." autocomplete="off"></div>
+      <div id="dp-etq-lista" style="max-height:290px;overflow-y:auto"></div>
     </div>
     <div id="dp-conteudo"></div>
   </div>
@@ -1702,16 +1708,35 @@ async function carregarTudo(){
 }
 // ─── PRODUCAO (andamento por entrega) ────────────────────────────────────────
 // A lista vem do banco (mesma que o gerente da producao ve). Prazo da producao = 1 dia antes da entrega (domingo vai pro sabado).
-let producaoLinhas=[], vigiaProducao=null;
+let producaoLinhas=[], producaoCidades=new Map(), vigiaProducao=null;
 async function buscarProducao(){
   if(typeof modoConsulta!=='undefined' && modoConsulta) return;
   try{
-    const {data,error}=await sb.rpc('producao_lista');
+    const [{data,error},cid]=await Promise.all([sb.rpc('producao_lista'), sb.rpc('producao_cidades')]);
     if(error) return;
-    producaoLinhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,cliente:r.cliente,statusRef:r.status_ref,key:r.item_key,produto:r.produto,qtd:Number(r.qtd),pronta:Number(r.qtd_pronta),iniciado:!!r.iniciado_em,modo:r.modo,entrega:r.entrega_data}));
+    producaoCidades=new Map((cid.data||[]).map(c=>[c.origem+':'+c.origem_id,nomeCidade(c.cidade)]));
+    producaoLinhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,cliente:r.cliente,statusRef:r.status_ref,key:r.item_key,produto:r.produto,qtd:Number(r.qtd),pronta:Number(r.qtd_pronta),iniciado:!!r.iniciado_em,modo:r.modo,entrega:r.entrega_data,obs:r.obs,detalhe:r.detalhe}));
+    if(document.getElementById('aba-producao')?.classList.contains('ativo')) renderEtiquetasMaster();
     if(document.getElementById('aba-entregas')?.classList.contains('ativo')) renderEntregas();
   }catch(e){}
 }
+// lista de pedidos para imprimir etiqueta (todos os que ainda não foram entregues)
+function renderEtiquetasMaster(){
+  const el=document.getElementById('dp-etq-lista'); if(!el) return;
+  const limpo=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const h=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const q=limpo(document.getElementById('dp-etq-busca').value).replace('#','').trim();
+  const mapa=new Map();
+  producaoLinhas.forEach(l=>{ const k=l.origem+':'+l.id; if(!mapa.has(k)) mapa.set(k,{origem:l.origem,id:l.id,cliente:l.cliente,cidade:producaoCidades.get(k)||'',entrega:l.entrega,qtd:0,pronta:0}); const p=mapa.get(k); p.qtd+=l.qtd; p.pronta+=Math.min(l.pronta,l.qtd); });
+  const lista=[...mapa.values()].filter(p=>!q||limpo(p.cliente+' '+p.cidade).includes(q)||String(p.id)===q)
+    .sort((a,b)=>String(a.entrega||'9999').localeCompare(String(b.entrega||'9999'))||a.id-b.id);
+  if(!lista.length){ el.innerHTML='<div style="color:var(--sub);font-size:13px;padding:8px 0">'+(q?'Nenhum pedido encontrado. Pedidos já entregues não aparecem aqui.':'Nenhum pedido em aberto.')+'</div>'; return; }
+  el.innerHTML=lista.map(p=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--borda)">'
+    +'<div style="font-size:13px"><b>'+(p.origem==='posvenda'?'Pós-venda':'Pedido')+' #'+p.id+'</b> · '+h(p.cliente)+(p.cidade?' · 📍 '+h(p.cidade):'')
+    +'<div style="font-size:12px;color:var(--sub)">Entrega: '+(p.entrega?fmtDataBR(String(p.entrega).slice(0,10)):'sem data')+' · '+(p.pronta>=p.qtd?'<b style="color:var(--verde)">✅ Pronto</b>':p.pronta+' de '+p.qtd+' prontas')+'</div></div>'
+    +'<button class="btn btn-ghost" style="white-space:nowrap" onclick="etiquetasMaster(\''+p.origem+'\','+p.id+')">🏷️ Etiquetas ('+p.qtd+')</button></div>').join('');
+}
+function etiquetasMaster(origem,id){ abrirEtiquetas(sb, producaoLinhas.filter(l=>l.origem===origem&&l.id===id)); }
 function iniciarVigiaProducao(){
   if(vigiaProducao) return;
   vigiaProducao=setInterval(buscarProducao, 60000);
@@ -1794,6 +1819,7 @@ async function renderDashProducao(atualizar){
   const el=document.getElementById('dp-conteudo'); if(!el) return;
   const relDia=document.getElementById('rel-dia'); if(relDia&&!relDia.value) relDia.value=hojeISO();
   if(atualizar||!producaoLinhas.length) await buscarProducao();
+  renderEtiquetasMaster();
   const dias=Number(document.getElementById('dp-periodo').value)||30;
   const desde=new Date(); desde.setHours(0,0,0,0); desde.setDate(desde.getDate()-(dias-1));
   try{
