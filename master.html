@@ -635,7 +635,7 @@
   <!-- ENTREGAS -->
   <div id="aba-entregas" class="aba">
     <div class="toolbar">
-      <input id="busca-entrega" oninput="renderEntregas()" placeholder="Buscar por cliente ou endereço...">
+      <input id="busca-entrega" oninput="if(diaEntregas){diaEntregas='';renderCalendario();}renderEntregas()" placeholder="Buscar por cliente ou endereço...">
       <select id="filtro-entrega-status" onchange="renderEntregas()">
         <option value="todos">Todos</option>
         <option value="agendado">Agendado</option>
@@ -686,6 +686,10 @@
         </div>
       </div>
       <div id="calendario-semana" style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px"></div>
+    </div>
+    <div id="aviso-dia-entregas" style="display:none;justify-content:space-between;align-items:center;gap:8px;background:#DBEAFE;border:1.5px solid #93C5FD;color:#1E40AF;border-radius:10px;padding:8px 14px;font-size:13px;font-weight:700;margin-bottom:12px">
+      <span id="aviso-dia-texto"></span>
+      <button class="btn btn-sm" style="background:#1E40AF;color:#fff" onclick="filtrarDia(diaEntregas)">✕ Ver todas</button>
     </div>
     <div class="tbl-wrap">
       <table>
@@ -1591,6 +1595,7 @@ async function carregarLogoBase64(url){
   } catch(e){ return null; }
 }
 let semanaOffset = 0;
+let diaEntregas = '';   // dia clicado no calendário das entregas ('' = todos)
 let sortVendas = {col:null, dir:1};
 let sortEntregas = {col:null, dir:1};
 function ordenarVendas(col){
@@ -1714,10 +1719,11 @@ async function buscarProducao(){
   try{
     const [{data,error},cid]=await Promise.all([sb.rpc('producao_lista'), sb.rpc('producao_cidades')]);
     if(error) return;
+    const antes=JSON.stringify(producaoLinhas);
     producaoCidades=new Map((cid.data||[]).map(c=>[c.origem+':'+c.origem_id,nomeCidade(c.cidade)]));
     producaoLinhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,cliente:r.cliente,statusRef:r.status_ref,key:r.item_key,produto:r.produto,qtd:Number(r.qtd),pronta:Number(r.qtd_pronta),iniciado:!!r.iniciado_em,modo:r.modo,entrega:r.entrega_data,obs:r.obs,detalhe:r.detalhe}));
     if(document.getElementById('aba-producao')?.classList.contains('ativo')) renderEtiquetasMaster();
-    if(document.getElementById('aba-entregas')?.classList.contains('ativo')) renderEntregas();
+    if(JSON.stringify(producaoLinhas)!==antes && document.getElementById('aba-entregas')?.classList.contains('ativo')) renderEntregas();
   }catch(e){}
 }
 // lista de pedidos para imprimir etiqueta (todos os que ainda não foram entregues)
@@ -4282,6 +4288,7 @@ function renderEntregas(){
   const filtroVend=document.getElementById('filtro-entrega-vendedora')?.value||'todas';
   const lista=entregas.filter(e=>{
     if(!entregaVisivel(e)) return false;
+    if(diaEntregas && e.dataISO!==diaEntregas) return false;
     const mb=e.cliente.toLowerCase().includes(busca)||(e.end||'').toLowerCase().includes(busca);
     const ms=filtroSt==='todos'||e.status===filtroSt;
     const me=filtroEnt==='todos'||String(e.entregadorId)===filtroEnt;
@@ -4308,15 +4315,22 @@ function renderEntregas(){
       if(va>vb) return 1*dir;
       return 0;
     });
+  } else if(diaEntregas){
+    lista.sort((a,b)=>a.periodo>b.periodo?1:-1);
   } else {
     lista.sort((a,b)=>a.dataISO>b.dataISO?1:-1);
+  }
+  const aviso=document.getElementById('aviso-dia-entregas');
+  if(aviso){
+    aviso.style.display=diaEntregas?'flex':'none';
+    if(diaEntregas) document.getElementById('aviso-dia-texto').textContent='Mostrando só as entregas de '+new Date(diaEntregas+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})+' ('+lista.length+')';
   }
   ['id','data','periodo','cliente','vendedora','entregador','status'].forEach(c=>{
     const el=document.getElementById('sa-e-'+c);
     if(el) el.textContent = sortEntregas.col===c ? (sortEntregas.dir===1?' ▲':' ▼') : '';
   });
   const tbody=document.getElementById('tbody-entregas');
-  if(!lista.length){ tbody.innerHTML=`<tr><td colspan="13" class="sem-dados">Nenhuma entrega agendada.</td></tr>`; return; }
+  if(!lista.length){ tbody.innerHTML=`<tr><td colspan="13" class="sem-dados">${diaEntregas?'Nenhuma entrega para este dia.':'Nenhuma entrega agendada.'}</td></tr>`; return; }
   tbody.innerHTML=lista.map(trEntrega).join('');
 }
 function renderCalendario(){
@@ -4331,8 +4345,9 @@ function renderCalendario(){
     const isHoje=dia.getTime()===hoje2.getTime();
     const entsDia=entregas.filter(e=>e.dataISO===diaISO && entregaVisivel(e));
     const corBg=isHoje?'#EFF6FF':entsDia.length>0?'#F0FDF4':'#fff';
-    const corBorda=isHoje?'var(--azul)':entsDia.length>0?'var(--verde)':'var(--borda)';
-    html+=`<div style="background:${corBg};border:2px solid ${corBorda};border-radius:10px;padding:8px;min-height:90px;cursor:pointer" onclick="filtrarDia('${diaISO}')">
+    const escolhido=diaISO===diaEntregas;
+    const corBorda=escolhido?'#1A2540':isHoje?'var(--azul)':entsDia.length>0?'var(--verde)':'var(--borda)';
+    html+=`<div style="background:${corBg};border:2px solid ${corBorda};${escolhido?'box-shadow:0 0 0 2px #1A2540;':''}border-radius:10px;padding:8px;min-height:90px;cursor:pointer" onclick="filtrarDia('${diaISO}')">
       <div style="font-size:11px;font-weight:700;color:var(--sub);margin-bottom:2px;display:flex;justify-content:space-between;align-items:center">${dias[d]}${entsDia.length?`<span title="Selecionar/limpar todas as entregas deste dia" onclick="event.stopPropagation();selecionarDiaEntregas('${diaISO}')" style="cursor:pointer;font-size:10px;font-weight:700;color:var(--azul);background:#DBEAFE;border-radius:4px;padding:1px 5px">☑ dia</span>`:''}</div>
       <div style="font-size:18px;font-weight:800;color:${isHoje?'var(--azul)':'var(--txt)'};margin-bottom:4px">${dia.getDate()}</div>
       ${entsDia.map(e=>{
@@ -4403,11 +4418,9 @@ function gerarRomaneioSelecionadas(){
 function navSemana(dir){ semanaOffset+=dir; renderCalendario(); }
 function irHoje(){ semanaOffset=0; renderCalendario(); }
 function filtrarDia(diaISO){
+  diaEntregas = diaEntregas===diaISO ? '' : diaISO;   // clicar de novo no mesmo dia volta a mostrar todas
   const busca=document.getElementById('busca-entrega'); if(busca) busca.value='';
-  const tbody=document.getElementById('tbody-entregas');
-  const lista=entregas.filter(e=>e.dataISO===diaISO && entregaVisivel(e)).sort((a,b)=>a.periodo>b.periodo?1:-1);
-  if(!lista.length){ tbody.innerHTML=`<tr><td colspan="13" class="sem-dados">Nenhuma entrega para este dia.</td></tr>`; return; }
-  tbody.innerHTML=lista.map(trEntrega).join('');
+  renderEntregas(); atualizarSelEntregas();
 }
 function toggleMotivoReagendamento(){
   const status=document.getElementById('e-status').value;
