@@ -3667,7 +3667,7 @@ function onPgtoChange(){
     if(isLink){
       selBand.innerHTML = '<option value="link">Link</option>'; selBand.disabled = true;
       selParc.disabled = false;
-      selParc.innerHTML = '<option value="">Parcelas</option>' + Object.entries(TAXAS_STONE.link).map(([n,taxa])=>`<option value="${n}">${n==='1'?'1x (à vista)':n+'x'} — ${taxa.toFixed(2).replace('.',',')}%</option>`).join('');
+      selParc.innerHTML = Object.entries(TAXAS_STONE.link).map(([n,taxa])=>`<option value="${n}">${n==='1'?'1x (à vista)':n+'x'} — ${taxa.toFixed(2).replace('.',',')}%</option>`).join('');
     } else if(isPix){
       selBand.innerHTML = '<option value="pix">Pix</option>'; selBand.disabled = true;
       selParc.innerHTML = '<option value="1">À vista</option>'; selParc.disabled = true;
@@ -3691,7 +3691,7 @@ function popularParcelasMaquininha(pgto, bandeira, selParc){
     // sem bandeira escolhida ainda: mostra de 1x a 12x sem o percentual (a quantidade pode ser registrada mesmo assim)
     const atual=selParc.options.length>2 ? selParc.value : '';
     const nums=(t&&t.credito) ? Object.keys(t.credito) : Array.from({length:12},(_,i)=>String(i+1));
-    selParc.innerHTML='<option value="">Parcelas</option>'+nums.map(n=>`<option value="${n}">${n==='1'?'1x (à vista)':n+'x'}${(t&&t.credito)?' — '+t.credito[n].toFixed(2).replace('.',',')+'%':''}</option>`).join('');
+    selParc.innerHTML=nums.map(n=>`<option value="${n}">${n==='1'?'1x (à vista)':n+'x'}${(t&&t.credito)?' — '+t.credito[n].toFixed(2).replace('.',',')+'%':''}</option>`).join('');
     if(atual && nums.includes(atual)) selParc.value=atual;
   }
 }
@@ -3723,7 +3723,7 @@ function onPgto2Change(){
   if(usaMaq){
     if(isLink){
       selBand.innerHTML='<option value="link">Link</option>'; selBand.disabled=true; selParc.disabled=false;
-      selParc.innerHTML='<option value="">Parcelas</option>'+Object.entries(TAXAS_STONE.link).map(([n,taxa])=>`<option value="${n}">${n==='1'?'1x (à vista)':n+'x'} — ${taxa.toFixed(2).replace('.',',')}%</option>`).join('');
+      selParc.innerHTML=Object.entries(TAXAS_STONE.link).map(([n,taxa])=>`<option value="${n}">${n==='1'?'1x (à vista)':n+'x'} — ${taxa.toFixed(2).replace('.',',')}%</option>`).join('');
     } else if(isPix){
       selBand.innerHTML='<option value="pix">Pix</option>'; selBand.disabled=true;
       selParc.innerHTML='<option value="1">À vista</option>'; selParc.disabled=true;
@@ -3883,6 +3883,8 @@ function renderVendas(){
     </div></td></tr>`;
   }).join('');
 }
+// zera as parcelas para a venda aberta nao herdar o numero da anterior (a lista nova comeca em 1x)
+function limparParcelas(){ ['v-parcelas','v-parcelas2'].forEach(id=>{ document.getElementById(id).innerHTML=''; }); }
 function abrirModalVenda(){
   editandoVenda=null;
   itensVendaTemp=[{id:'',nome:'',qtd:1,preco:0}];
@@ -3904,6 +3906,7 @@ function abrirModalVenda(){
   document.getElementById('v-valor2').value='';
   document.getElementById('v-pgto2').value='Dinheiro';
   document.getElementById('bloco-maquininha2').style.display='none';
+  limparParcelas();
   popularSelectVendedoras(); renderItensVenda();
   document.getElementById('modal-venda').classList.add('open');
 }
@@ -3920,6 +3923,7 @@ function editarVenda(id){
   document.getElementById('v-end-estado').value=v.endEstado||'';
   document.getElementById('v-end-cidade').value=v.endCidade||'';
   document.getElementById('v-pgto').value=v.pgto;
+  limparParcelas();
   onPgtoChange();
   if(v.bandeira) document.getElementById('v-bandeira').value=v.bandeira;
   if(['Cartão Crédito','Parcelado'].includes(v.pgto)) popularParcelasMaquininha(v.pgto, v.bandeira||'', document.getElementById('v-parcelas'));

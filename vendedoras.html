@@ -341,7 +341,7 @@ function onPgtoChange(){
   if(usaMaq){
     if(isLink){
       selBand.innerHTML='<option value="link">Link</option>'; selBand.disabled=true; selParc.disabled=false;
-      selParc.innerHTML='<option value="">Parcelas</option>'+Object.entries(TAXAS_STONE.link).map(([n,t])=>`<option value="${n}">${n==='1'?'1x':n+'x'} — ${t.toFixed(2).replace('.',',')}%</option>`).join('');
+      selParc.innerHTML=Object.entries(TAXAS_STONE.link).map(([n,t])=>`<option value="${n}">${n==='1'?'1x':n+'x'} — ${t.toFixed(2).replace('.',',')}%</option>`).join('');
     } else if(isPix){
       selBand.innerHTML='<option value="pix">Pix</option>'; selBand.disabled=true;
       selParc.innerHTML='<option value="1">À vista</option>'; selParc.disabled=true;
@@ -364,7 +364,7 @@ function popularParcelas(pgto, bandeira, selParc){
     // sem bandeira escolhida ainda: mostra de 1x a 12x sem o percentual (a quantidade pode ser registrada mesmo assim)
     const atual=selParc.options.length>2 ? selParc.value : '';
     const nums=(t&&t.credito) ? Object.keys(t.credito) : Array.from({length:12},(_,i)=>String(i+1));
-    selParc.innerHTML='<option value="">Parcelas</option>'+nums.map(n=>`<option value="${n}">${n==='1'?'1x':n+'x'}${(t&&t.credito)?' — '+t.credito[n].toFixed(2).replace('.',',')+'%':''}</option>`).join('');
+    selParc.innerHTML=nums.map(n=>`<option value="${n}">${n==='1'?'1x':n+'x'}${(t&&t.credito)?' — '+t.credito[n].toFixed(2).replace('.',',')+'%':''}</option>`).join('');
     if(atual && nums.includes(atual)) selParc.value=atual;
   }
 }
@@ -392,7 +392,7 @@ function onPgto2Change(){
   if(usaMaq){
     if(isLink){
       selBand.innerHTML='<option value="link">Link</option>'; selBand.disabled=true; selParc.disabled=false;
-      selParc.innerHTML='<option value="">Parcelas</option>'+Object.entries(TAXAS_STONE.link).map(([n,t])=>`<option value="${n}">${n==='1'?'1x':n+'x'} — ${t.toFixed(2).replace('.',',')}%</option>`).join('');
+      selParc.innerHTML=Object.entries(TAXAS_STONE.link).map(([n,t])=>`<option value="${n}">${n==='1'?'1x':n+'x'} — ${t.toFixed(2).replace('.',',')}%</option>`).join('');
     } else if(isPix){
       selBand.innerHTML='<option value="pix">Pix</option>'; selBand.disabled=true;
       selParc.innerHTML='<option value="1">À vista</option>'; selParc.disabled=true;
@@ -1061,6 +1061,7 @@ async function reg(){
   document.getElementById('vpr').value='';
   document.getElementById('vdividir').checked=false;
   document.getElementById('blocomaq2').style.display='none';
+  document.getElementById('vparc').value='1'; document.getElementById('vparc2').value='1'; // proxima venda comeca em 1x
   ir('i');
   await gerarPedidoPDF(data, its);
 }
