@@ -565,7 +565,7 @@
   <!-- VENDAS -->
   <div id="aba-vendas" class="aba">
     <div class="toolbar">
-      <input id="busca-venda" oninput="renderVendas()" placeholder="Buscar por cliente ou produto...">
+      <input id="busca-venda" oninput="renderVendas()" placeholder="Buscar por nº da venda, cliente ou produto...">
       <select id="filtro-venda-status" onchange="renderVendas()">
         <option value="todos">Todos os status</option>
         <option value="pendente">Pendente</option>
@@ -635,7 +635,7 @@
   <!-- ENTREGAS -->
   <div id="aba-entregas" class="aba">
     <div class="toolbar">
-      <input id="busca-entrega" oninput="if(diaEntregas){diaEntregas='';renderCalendario();}renderEntregas()" placeholder="Buscar por cliente ou endereço...">
+      <input id="busca-entrega" oninput="if(diaEntregas){diaEntregas='';renderCalendario();}renderEntregas()" placeholder="Buscar por nº da venda, cliente ou endereço...">
       <select id="filtro-entrega-status" onchange="renderEntregas()">
         <option value="todos">Todos</option>
         <option value="agendado">Agendado</option>
@@ -714,7 +714,7 @@
   <!-- PÓS-VENDA -->
   <div id="aba-posvenda" class="aba">
     <div class="toolbar">
-      <input id="busca-posvenda" oninput="renderPosVendas()" placeholder="Buscar por cliente ou produto...">
+      <input id="busca-posvenda" oninput="renderPosVendas()" placeholder="Buscar por nº da venda, cliente ou produto...">
       <select id="filtro-posvenda-status" onchange="renderPosVendas()">
         <option value="todos">Todos os status</option>
         <option value="aguardando_retirada">Aguardando retirada</option>
@@ -3235,7 +3235,7 @@ function renderPosVendas(){
   const busca=(document.getElementById('busca-posvenda')?.value||'').toLowerCase();
   const filtroSt=document.getElementById('filtro-posvenda-status')?.value||'todos';
   const lista=posVendas.filter(p=>{
-    const mb=(p.cliente||'').toLowerCase().includes(busca)||(p.produto_nome||'').toLowerCase().includes(busca)||(p.tipo_conserto||'').toLowerCase().includes(busca);
+    const mb=bateNumeroVenda(busca,p.venda_id)||(p.cliente||'').toLowerCase().includes(busca)||(p.produto_nome||'').toLowerCase().includes(busca)||(p.tipo_conserto||'').toLowerCase().includes(busca);
     const ms=filtroSt==='todos'||p.status===filtroSt;
     return mb&&ms;
   });
@@ -3258,7 +3258,7 @@ function renderPosVendas(){
   if(!lista.length){ tbody.innerHTML=`<tr><td colspan="9" class="sem-dados">Nenhum registro de pós-venda.</td></tr>`; return; }
   tbody.innerHTML=lista.map(p=>{ const sit=situacaoPosVenda(p); return `<tr${sit&&sit.aviso==='vencido'?' style="background:#FEF2F2"':sit&&sit.aviso==='vencendo'?' style="background:#FFFBEB"':''}>
     <td style="color:var(--sub)">#${p.id}</td>
-    <td><b>${p.cliente}</b></td>
+    <td><b>${p.cliente}</b>${p.venda_id?`<div style="font-size:11px;color:var(--sub)">Venda #${p.venda_id}</div>`:''}</td>
     <td style="font-size:12px;color:var(--sub)">${p.produto_nome||'—'}</td>
     <td style="font-size:12px">${p.tipo_conserto||''}</td>
     <td style="font-size:12px;color:var(--sub);white-space:nowrap">
@@ -3803,7 +3803,7 @@ function renderVendas(){
   const filtroVend=document.getElementById('filtro-venda-vendedora')?.value||'todas';
   const filtroPgto=document.getElementById('filtro-venda-pgto')?.value||'todos';
   const lista=vendas.filter(v=>{
-    const mb=v.cliente.toLowerCase().includes(busca)||(v.itens||[]).some(i=>i.nome.toLowerCase().includes(busca));
+    const mb=bateNumeroVenda(busca,v.id)||v.cliente.toLowerCase().includes(busca)||(v.itens||[]).some(i=>i.nome.toLowerCase().includes(busca));
     const ms=filtroSt==='todos'||v.status===filtroSt;
     const mv=filtroVend==='todas'||String(v.vendedoraId)===filtroVend;
     const mp=filtroPgto==='todos'||(filtroPgto==='sim'&&v.pgtoRecebido==='sim')||(filtroPgto==='nao'&&v.pgtoRecebido!=='sim');
@@ -4284,6 +4284,11 @@ function trEntrega(e){
         <button class="btn btn-sm" style="background:#1A2540;color:#fff" onclick="imprimirEntrega(${e.id})" title="Imprimir">Imprimir</button>
     </div></td></tr>`;
 }
+// busca pelo numero da venda: aceita "704" ou "#704" e compara o numero inteiro
+function bateNumeroVenda(busca, vendaId){
+  const m=String(busca).trim().match(/^#?\s*(\d+)$/);
+  return !!m && !!vendaId && Number(m[1])===Number(vendaId);
+}
 function renderEntregas(){
   renderMetricasEntregas();
   const busca=(document.getElementById('busca-entrega')?.value||'').toLowerCase();
@@ -4293,7 +4298,8 @@ function renderEntregas(){
   const lista=entregas.filter(e=>{
     if(!entregaVisivel(e)) return false;
     if(diaEntregas && e.dataISO!==diaEntregas) return false;
-    const mb=e.cliente.toLowerCase().includes(busca)||(e.end||'').toLowerCase().includes(busca);
+    const numVenda=e.vendaId||(e.posVendaId?posVendas.find(p=>p.id==e.posVendaId)?.venda_id:null);
+    const mb=bateNumeroVenda(busca,numVenda)||e.cliente.toLowerCase().includes(busca)||(e.end||'').toLowerCase().includes(busca);
     const ms=filtroSt==='todos'||e.status===filtroSt;
     const me=filtroEnt==='todos'||String(e.entregadorId)===filtroEnt;
     const vendaLig=e.vendaId?vendas.find(v=>v.id==e.vendaId):null;
