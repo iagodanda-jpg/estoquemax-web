@@ -532,8 +532,22 @@ async function login(){
   cD();
 }
 async function logout(){ await sb.auth.signOut(); location.reload(); }
+// O banco entrega no maximo 1.000 linhas por pedido. Aqui a lista e buscada em partes ate vir inteira.
+// montar() devolve a consulta com {count:'exact'} no select; o desempate por id mantem a ordem entre as partes.
+async function buscarTudo(montar){
+  const linhas=[], vistos=new Set();
+  let de=0;
+  for(;;){
+    const {data,error,count}=await montar().order('id').range(de, de+999);
+    if(error){ if(de>0 && error.code==='PGRST103') break; return {data:null,error}; }
+    data.forEach(r=>{ if(!vistos.has(r.id)){ vistos.add(r.id); linhas.push(r); } });
+    de+=data.length;
+    if(!data.length || (count!=null && de>=count)) break;
+  }
+  return {data:linhas,error:null};
+}
 async function carregarEntregasVend(){
-  const {data}=await sb.from('entregas').select('data_entrega,status');
+  const {data}=await buscarTudo(()=>sb.from('entregas').select('id,data_entrega,status',{count:'exact'}));
   entregasVend = (data||[]).filter(e=>e.status!=='cancelado');
 }
 
@@ -638,7 +652,7 @@ function renderMeta(ativas){
 // Entregas das vendas (so as do tipo entrega, nao canceladas) agrupadas por venda
 async function carregarEntregasDasVendas(vs){
   const ids=(vs||[]).map(v=>v.id); if(!ids.length) return {};
-  const {data}=await sb.from('entregas').select('id,venda_id,status,data_entrega,entregue_em,tipo').in('venda_id',ids);
+  const {data}=await buscarTudo(()=>sb.from('entregas').select('id,venda_id,status,data_entrega,entregue_em,tipo',{count:'exact'}).in('venda_id',ids));
   const m={};
   (data||[]).filter(e=>e.tipo!=='posvenda' && e.status!=='cancelado').forEach(e=>{ (m[e.venda_id]=m[e.venda_id]||[]).push(e); });
   return m;
@@ -662,7 +676,7 @@ function detalhesVendaHTML(v){
 function dataVendaBR(v){ return v.data_venda ? new Date(String(v.data_venda).slice(0,10)+'T12:00:00').toLocaleDateString('pt-BR') : new Date(v.criado_em).toLocaleDateString('pt-BR'); }
 async function cD(){
   if(!pid) return;
-  const {data:vs}=await sb.from('vendas').select('*').eq('perfil_vendedora_id',pid).order('criado_em',{ascending:false});
+  const {data:vs}=await buscarTudo(()=>sb.from('vendas').select('*',{count:'exact'}).eq('perfil_vendedora_id',pid).order('criado_em',{ascending:false}));
   const l=vs||[];
   const ativas=l.filter(v=>v.status!=='cancelado');
   const mes=new Date().getMonth(), ano=new Date().getFullYear();
@@ -671,7 +685,7 @@ async function cD(){
   const entreguesAll=ativas.filter(v=>v.status==='entregue');
   let entreguesMes=0;
   if(entreguesAll.length){
-    const {data:es}=await sb.from('entregas').select('venda_id,entregue_em,data_entrega').in('venda_id',entreguesAll.map(v=>v.id));
+    const {data:es}=await buscarTudo(()=>sb.from('entregas').select('id,venda_id,entregue_em,data_entrega',{count:'exact'}).in('venda_id',entreguesAll.map(v=>v.id)));
     const porVenda={}; (es||[]).forEach(e=>{ porVenda[e.venda_id]=e; });
     const mesAtual=hojeISO().slice(0,7);
     entreguesMes=entreguesAll.filter(v=>{
@@ -713,7 +727,7 @@ async function cD(){
   }).join('')||'<div style="text-align:center;color:var(--sub);padding:20px">Nenhuma venda</div>';
 }
 async function cMV(){
-  const {data:vs}=await sb.from('vendas').select('*').eq('perfil_vendedora_id',pid).order('criado_em',{ascending:false});
+  const {data:vs}=await buscarTudo(()=>sb.from('vendas').select('*',{count:'exact'}).eq('perfil_vendedora_id',pid).order('criado_em',{ascending:false}));
   vendasCache=vs||[];
   await carregarPedidos();
   entsVendas=await carregarEntregasDasVendas(vendasCache);
@@ -733,7 +747,7 @@ function vendaEntregueV(v, m){ return v.status==='entregue' || ((m||entsVendas)[
 const NOME_PED={ cancelamento:'Cancelamento', alteracao:'Alteração' };
 function escV(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 async function carregarPedidos(){
-  const {data,error}=await sb.from('solicitacoes_venda').select('*').eq('perfil_id',pid).order('criado_em',{ascending:false});
+  const {data,error}=await buscarTudo(()=>sb.from('solicitacoes_venda').select('*',{count:'exact'}).eq('perfil_id',pid).order('criado_em',{ascending:false}));
   if(!error) pedidosCache=data||[];
 }
 function situacaoPedidoHTML(p){
@@ -1233,7 +1247,7 @@ async function exportarResumoMesPDF(){
   const mes=document.getElementById('com-mes').value||hojeISO().slice(0,7);
   const btn=document.getElementById('bresumo'); const txt=btn.textContent; btn.textContent='Gerando...'; btn.disabled=true;
   try{
-    const {data:vs,error}=await sb.from('vendas').select('*').eq('perfil_vendedora_id',pid).order('criado_em',{ascending:true});
+    const {data:vs,error}=await buscarTudo(()=>sb.from('vendas').select('*',{count:'exact'}).eq('perfil_vendedora_id',pid).order('criado_em',{ascending:true}));
     if(error){ alert('Erro ao buscar suas vendas: '+error.message); return; }
     const todas=vs||[];
     const entsMap=await carregarEntregasDasVendas(todas.filter(v=>v.status!=='cancelado'));
@@ -1336,7 +1350,7 @@ function pvView(v){
   if(v==='hist') cPVH();
 }
 async function cPVH(){
-  const {data:ps,error}=await sb.from('pos_vendas').select('*').eq('perfil_id',pid).order('criado_em',{ascending:false});
+  const {data:ps,error}=await buscarTudo(()=>sb.from('pos_vendas').select('*',{count:'exact'}).eq('perfil_id',pid).order('criado_em',{ascending:false}));
   if(error){ document.getElementById('pv-hist-list').innerHTML=`<div style="text-align:center;color:var(--vm);padding:30px;font-size:13px">Erro ao carregar: ${error.message}</div>`; return; }
   posVendasCache=ps||[];
   document.getElementById('pv-hist-list').innerHTML=posVendasCache.length?posVendasCache.map(p=>`<div class="vi">

@@ -1673,16 +1673,30 @@ function movFromRow(r){
     itemId:r.item_id, nomeItem:r.nome_item, qtd:Number(r.qtd), motivo:r.motivo, pedido:r.pedido||'' };
 }
 
+// O banco entrega no maximo 1.000 linhas por pedido. Aqui a lista e buscada em partes ate vir inteira.
+// montar() devolve a consulta com {count:'exact'} no select; o desempate por id mantem a ordem entre as partes.
+async function buscarTudo(montar){
+  const linhas=[], vistos=new Set();
+  let de=0;
+  for(;;){
+    const {data,error,count}=await montar().order('id').range(de, de+999);
+    if(error){ if(de>0 && error.code==='PGRST103') break; return {data:null,error}; }
+    data.forEach(r=>{ if(!vistos.has(r.id)){ vistos.add(r.id); linhas.push(r); } });
+    de+=data.length;
+    if(!data.length || (count!=null && de>=count)) break;
+  }
+  return {data:linhas,error:null};
+}
 async function carregarTudo(){
   const [pr,mp,ve,en,vd,et,em,mov] = await Promise.all([
-    sb.from('produtos').select('*').order('nome'),
+    buscarTudo(()=>sb.from('produtos').select('*',{count:'exact'}).order('nome')),
     sb.from('materias_primas').select('*').order('nome'),
-    sb.from('vendas').select('*').order('criado_em',{ascending:false}),
-    sb.from('entregas').select('*').order('data_entrega',{ascending:true}),
+    buscarTudo(()=>sb.from('vendas').select('*',{count:'exact'}).order('criado_em',{ascending:false})),
+    buscarTudo(()=>sb.from('entregas').select('*',{count:'exact'}).order('data_entrega',{ascending:true})),
     sb.from('vendedoras').select('*').order('nome'),
     sb.from('entregadores').select('*').order('nome'),
     sb.from('empresa').select('*').eq('id',1).maybeSingle(),
-    sb.from('movimentacoes').select('*').order('criado_em',{ascending:false}),
+    buscarTudo(()=>sb.from('movimentacoes').select('*',{count:'exact'}).order('criado_em',{ascending:false})),
   ]);
   produtos = (pr.data||[]).map(normalizeProd);
   materias = (mp.data||[]).map(normalizeMP);
@@ -1693,7 +1707,7 @@ async function carregarTudo(){
   movimentacoes = (mov.data||[]).map(movFromRow);
   empresa = em.data ? { nome:em.data.nome||'', cnpj:em.data.cnpj||'', tel:em.data.tel||'', email:em.data.email||'', end:em.data.endereco||'', slogan:em.data.slogan||'', logoUrl:em.data.logo_url||'' } : { nome:'',cnpj:'',tel:'',email:'',end:'',slogan:'',logoUrl:'' };
   try{
-    const pv = await sb.from('pos_vendas').select('*').order('criado_em',{ascending:false});
+    const pv = await buscarTudo(()=>sb.from('pos_vendas').select('*',{count:'exact'}).order('criado_em',{ascending:false}));
     posVendas = pv.data||[];
   } catch(e){ posVendas = []; }
   try{
@@ -1829,7 +1843,7 @@ async function renderDashProducao(atualizar){
   const dias=Number(document.getElementById('dp-periodo').value)||30;
   const desde=new Date(); desde.setHours(0,0,0,0); desde.setDate(desde.getDate()-(dias-1));
   try{
-    const {data}=await sb.from('producao_log').select('*').gte('em',desde.toISOString()).order('em',{ascending:true});
+    const {data}=await buscarTudo(()=>sb.from('producao_log').select('*',{count:'exact'}).gte('em',desde.toISOString()).order('em',{ascending:true}));
     producaoLog=data||[];
   }catch(e){ producaoLog=[]; }
   const hoje=hojeISO();
@@ -5703,7 +5717,7 @@ async function recarregarVendaDoBanco(id){
 }
 async function buscarSolicitacoes(avisar){
   if(modoConsulta) return;
-  const {data,error}=await sb.from('solicitacoes_venda').select('*').order('criado_em',{ascending:false});
+  const {data,error}=await buscarTudo(()=>sb.from('solicitacoes_venda').select('*',{count:'exact'}).order('criado_em',{ascending:false}));
   if(error){ if(avisar) alert('Erro ao buscar pedidos: '+error.message); return; }
   solicitacoes=data||[];
   // traz do banco as vendas dos pedidos pendentes que ainda nao estao na tela
