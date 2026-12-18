@@ -72,6 +72,13 @@
   .sidebar-nav button svg { flex-shrink: 0; opacity: .75; }
   .sidebar-nav button.ativo svg { opacity: 1; }
 
+  .nav-grupo-btn .nav-seta { margin-left: auto; font-size: 11px; opacity: .7; transition: transform .15s; }
+  .nav-grupo.aberto .nav-seta { transform: rotate(90deg); }
+  .nav-sub { display: none; background: rgba(0,0,0,.14); }
+  .nav-grupo.aberto .nav-sub { display: block; }
+  .sidebar-nav .nav-sub button { padding: 9px 18px 9px 43px; font-size: 12.5px; }
+  .nav-grupo.tem-ativo > .nav-grupo-btn { color: #fff; font-weight: 700; }
+  .nav-grupo.aberto .badge-grupo { display: none !important; }
   .sidebar-sep { height: 1px; background: rgba(255,255,255,.08); margin: 6px 16px; }
 
   .sidebar-footer {
@@ -290,14 +297,18 @@
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
       Dashboard
     </button>
-    <button onclick="irAba('dashvendas')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-      Dashboard de Vendas
-    </button>
-    <button onclick="irAba('vendas')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
-      Vendas
-    </button>
+    <div class="nav-grupo" id="grupo-vendas">
+      <button class="nav-grupo-btn" onclick="toggleGrupo('vendas')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+        Vendas<span id="badge-grupo-vendas" class="badge-grupo" style="display:none;margin-left:6px;min-width:18px;text-align:center;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:800;color:#fff"></span><span class="nav-seta">▸</span>
+      </button>
+      <div class="nav-sub">
+      <button onclick="irAba('dashvendas')">Dashboard de Vendas </button>
+      <button onclick="irAba('vendas')">Vendas </button>
+      <button onclick="irAba('posvenda')">Pós-venda <span id="badge-posvenda" style="display:none;margin-left:6px;min-width:18px;text-align:center;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:800;color:#fff"></span> </button>
+      <button onclick="irAba('campanhas')">Campanhas </button>
+      </div>
+    </div>
     <button onclick="irAba('autorizacoes')">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
       Autorizações <span id="badge-autoriz" style="display:none;margin-left:6px;min-width:18px;text-align:center;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:800;color:#fff;background:#DC2626"></span>
@@ -306,34 +317,21 @@
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
       Entregas
     </button>
-    <button onclick="irAba('producao')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="M5 20V9l5 3V9l5 3V5h4v15"/></svg>
-      Dashboard de Produção
-    </button>
-    <button onclick="irAba('posvenda')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-      Pós-venda <span id="badge-posvenda" style="display:none;margin-left:6px;min-width:18px;text-align:center;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:800;color:#fff"></span>
-    </button>
+    <div class="nav-grupo" id="grupo-producao">
+      <button class="nav-grupo-btn" onclick="toggleGrupo('producao')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="M5 20V9l5 3V9l5 3V5h4v15"/></svg>
+        Produção<span class="nav-seta">▸</span>
+      </button>
+      <div class="nav-sub">
+      <button onclick="irAba('producao')">Dashboard de Produção </button>
+      <button onclick="irAba('produtos')">Produtos </button>
+      <button onclick="irAba('materias')">Matérias-Primas </button>
+      <button onclick="irAba('fornecedores')">Fornecedores </button>
+      </div>
+    </div>
     <button onclick="irAba('funcionarios')">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       Funcionários
-    </button>
-    <button onclick="irAba('campanhas')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>
-      Campanhas
-    </button>
-    <div class="sidebar-sep"></div>
-    <button onclick="irAba('produtos')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-      Produtos
-    </button>
-    <button onclick="irAba('materias')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-      Matérias-Primas
-    </button>
-    <button onclick="irAba('fornecedores')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-      Fornecedores
     </button>
     <div class="sidebar-sep"></div>
     <button id="btn-alerta-aba" onclick="irAba('alertas')">
@@ -1735,7 +1733,7 @@ async function buscarProducao(){
     if(error) return;
     const antes=JSON.stringify(producaoLinhas);
     producaoCidades=new Map((cid.data||[]).map(c=>[c.origem+':'+c.origem_id,nomeCidade(c.cidade)]));
-    producaoLinhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,cliente:r.cliente,statusRef:r.status_ref,key:r.item_key,produto:r.produto,qtd:Number(r.qtd),pronta:Number(r.qtd_pronta),iniciado:!!r.iniciado_em,modo:r.modo,entrega:r.entrega_data,obs:r.obs,detalhe:r.detalhe}));
+    producaoLinhas=(data||[]).map(r=>({origem:r.origem,id:r.origem_id,cliente:r.cliente,statusRef:r.status_ref,key:r.item_key,produto:r.produto,qtd:Number(r.qtd),pronta:Number(r.qtd_pronta),iniciado:!!r.iniciado_em,pausado:!!r.pausado_em,pausadoEm:r.pausado_em||null,modo:r.modo,entrega:r.entrega_data,obs:r.obs,detalhe:r.detalhe}));
     if(document.getElementById('aba-producao')?.classList.contains('ativo')) renderEtiquetasMaster();
     if(JSON.stringify(producaoLinhas)!==antes && document.getElementById('aba-entregas')?.classList.contains('ativo')) renderEntregas();
   }catch(e){}
@@ -1777,15 +1775,17 @@ function producaoDaEntrega(e){
   const total=its.reduce((a,l)=>a+l.qtd,0), prontos=its.reduce((a,l)=>a+Math.min(l.pronta,l.qtd),0);
   const prazo=prazoProducaoISO(e.dataISO);
   const iniciados=its.filter(l=>l.iniciado||l.pronta>0).length;
-  return {total,prontos,iniciados,prazo,itens:its,completo:prontos>=total,atrasado:prontos<total && prazo && prazo<hojeISO()};
+  const pausados=its.filter(l=>l.pausado&&Math.min(l.pronta,l.qtd)<l.qtd).length;
+  return {total,prontos,iniciados,pausados,prazo,itens:its,completo:prontos>=total,atrasado:prontos<total && prazo && prazo<hojeISO()};
 }
 function badgeProducao(e){
   if(e.status==='entregue'||e.status==='cancelado') return '';
   const p=producaoDaEntrega(e); if(!p) return '';
-  const tip=p.itens.map(l=>(Math.min(l.pronta,l.qtd)>=l.qtd?'✔ ':((l.iniciado||l.pronta>0)?'🔨 ':'○ '))+l.qtd+'x '+l.produto+(l.qtd>1?' ('+Math.min(l.pronta,l.qtd)+'/'+l.qtd+')':'')).join('\n').replace(/"/g,"'");
+  const tip=p.itens.map(l=>(Math.min(l.pronta,l.qtd)>=l.qtd?'✔ ':(l.pausado?'⏸ ':(l.iniciado||l.pronta>0)?'🔨 ':'○ '))+l.qtd+'x '+l.produto+(l.qtd>1?' ('+Math.min(l.pronta,l.qtd)+'/'+l.qtd+')':'')).join('\n').replace(/"/g,"'");
   let cor,txt;
   if(p.completo){ cor='background:#DCFCE7;color:#166534'; txt='🏭 ✅ Pronto'; }
   else if(p.atrasado){ cor='background:#FEE2E2;color:#991B1B'; txt='🏭 Atrasado · '+p.prontos+'/'+p.total; }
+  else if(p.pausados>0){ cor='background:#FFEDD5;color:#9A3412'; txt='🏭 ⏸ Pausado · '+p.prontos+'/'+p.total; }
   else if(p.prontos>0||p.iniciados>0){ cor='background:#FEF9C3;color:#854D0E'; txt='🏭 Em produção · '+p.prontos+'/'+p.total; }
   else { cor='background:#F1F5F9;color:#475569'; txt='🏭 Não iniciado · 0/'+p.total; }
   return `<div title="${tip}" style="display:inline-block;margin-top:4px;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800;${cor}">${txt}</div>`;
@@ -1854,7 +1854,8 @@ async function renderDashProducao(atualizar){
   const comecou=l=>l.iniciado||l.pronta>0;
   const aProduzir=L.filter(l=>ehProd(l)&&pend(l));
   const naoIni=aProduzir.filter(l=>!comecou(l));
-  const emProd=aProduzir.filter(comecou);
+  const pausadosL=aProduzir.filter(l=>l.pausado);
+  const emProd=aProduzir.filter(l=>comecou(l)&&!l.pausado);
   const prontos=L.filter(l=>!pend(l));
   const revendaSep=L.filter(l=>!ehProd(l)&&pend(l));
   const pecasFaltam=aProduzir.reduce((a,l)=>a+(l.qtd-l.pronta),0);
@@ -1867,6 +1868,7 @@ async function renderDashProducao(atualizar){
     {l:'Peças a produzir',v:pecasFaltam,s:aProduzir.length+' item(ns) em '+new Set(aProduzir.map(l=>l.origem+l.id)).size+' pedido(s)',cor:'#2E6BC4'},
     {l:'Não iniciados',v:naoIni.length,s:'itens que ninguém começou',cor:'#6B7280'},
     {l:'Em produção',v:emProd.length,s:'itens em andamento',cor:'#CA8A04'},
+    {l:'Pausados',v:pausadosL.length,s:'itens parados no meio',cor:'#EA580C'},
     {l:'Prontos',v:prontos.length,s:'itens prontos aguardando entrega',cor:'#22A05B'},
     {l:'Pedidos atrasados',v:atrasados.length,s:'prazo de produção vencido',cor:'#B91C1C'},
     {l:'Revenda a separar',v:revendaSep.length,s:'itens de revenda (só separar)',cor:'#7C3AED'},
@@ -1898,15 +1900,19 @@ async function renderDashProducao(atualizar){
   const rkHtml=dvCard('🏆 O que mais falta produzir',rk.length?rk.map(([n,q])=>barra({r:n.length>26?n.slice(0,25)+'…':n,v:q,cor:'#1E4D8C'},maxRk)).join('').replace(/130px/g,'190px'):'<div style="color:var(--sub);font-size:13px">Nada pendente.</div>');
 
   // pedidos em risco (prazo hoje/amanha ou vencido, com item de producao nao iniciado)
-  const risco=peds.filter(p=>p.prazo&&p.prazo<=amanha&&p.itens.some(l=>ehProd(l)&&pend(l)&&!comecou(l)))
+  const risco=peds.filter(p=>p.prazo&&p.prazo<=amanha&&p.itens.some(l=>ehProd(l)&&pend(l)&&(!comecou(l)||l.pausado)))
     .sort((a,b)=>a.prazo.localeCompare(b.prazo)||a.id-b.id);
-  const riscoHtml=dvCard('🚨 Em risco: prazo hoje, amanhã ou vencido e ainda não iniciados',risco.length?risco.map(p=>{
+  const riscoHtml=dvCard('🚨 Em risco: prazo hoje, amanhã ou vencido e não iniciados ou pausados',risco.length?risco.map(p=>{
     const n=Math.round((new Date(p.prazo+'T12:00:00')-new Date(hoje+'T12:00:00'))/86400000);
     const rot=n<0?'<b style="color:#B91C1C">atrasado '+(-n)+' dia(s)</b>':n===0?'<b style="color:#EA580C">prazo hoje</b>':'<b style="color:#CA8A04">prazo amanhã</b>';
-    const nomes=p.itens.filter(l=>ehProd(l)&&pend(l)&&!comecou(l)).map(l=>l.qtd+'x '+l.produto).join(' · ');
+    const nomes=p.itens.filter(l=>ehProd(l)&&pend(l)&&(!comecou(l)||l.pausado)).map(l=>l.qtd+'x '+l.produto).join(' · ');
     return `<div style="border:1.5px solid var(--borda);border-radius:10px;padding:8px 12px;margin-bottom:6px;font-size:12.5px"><div style="display:flex;justify-content:space-between;gap:8px"><span><b>${p.origem==='posvenda'?'🔧 Pós-venda':'Pedido'} #${p.id}</b> · ${p.cliente||''}</span><span>${rot} · entrega ${fmtDataBR(String(p.entrega).slice(0,10))}</span></div><div style="color:var(--sub);margin-top:2px">${nomes}</div></div>`;
   }).join(''):'<div style="color:#166534;font-size:13px;font-weight:700">✅ Nenhum pedido em risco.</div>');
 
+  const pausadosHtml=dvCard('⏸ Pausados agora ('+pausadosL.length+')',pausadosL.map(l=>{
+    const desde=l.pausadoEm?new Date(l.pausadoEm).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(',',' às'):'';
+    return `<div style="border-bottom:1px solid var(--borda);padding:5px 0;font-size:12.5px"><b>${l.qtd}x ${l.produto}</b> · ${l.origem==='posvenda'?'🔧 Pós-venda':'Pedido'} #${l.id} ${l.cliente||''}<span style="color:var(--sub)"> — pausado desde ${desde}</span></div>`;
+  }).join(''));
   // produtividade (do historico de marcacoes)
   const liquido=producaoLog.filter(r=>r.tipo==='pronto'||r.tipo==='desfez');
   const porDiaProd={}; liquido.forEach(r=>{ const d=isoLocal(new Date(r.em)); porDiaProd[d]=(porDiaProd[d]||0)+r.delta; });
@@ -1936,6 +1942,7 @@ async function renderDashProducao(atualizar){
   el.innerHTML=kpiHtml
     +'<div class="grid2" style="margin-bottom:16px;align-items:start">'+cargaHtml+rkHtml+'</div>'
     +'<div style="margin-bottom:16px">'+riscoHtml+'</div>'
+    +(pausadosL.length?'<div style="margin-bottom:16px">'+pausadosHtml+'</div>':'')
     +'<div class="grid2" style="align-items:start">'+prodHtml+pvHtml+'</div>';
 }
 
@@ -1943,13 +1950,15 @@ async function renderDashProducao(atualizar){
 const NOMES_ABAS = { producao:'Dashboard de Produção', autorizacoes:'Autorizações', dashboard:'Dashboard', dashvendas:'Dashboard de Vendas', vendas:'Vendas', entregas:'Entregas', posvenda:'Pós-venda', funcionarios:'Funcionários', campanhas:'Campanhas', produtos:'Produtos', materias:'Matérias-Primas', fornecedores:'Fornecedores', alertas:'Alertas', exportar:'Exportar PDF', backup:'Backup' };
 function abrirSidebar(){ document.getElementById('sidebar').classList.add('open'); document.getElementById('sidebar-overlay').classList.add('show'); }
 function fecharSidebar(){ document.getElementById('sidebar').classList.remove('open'); document.getElementById('sidebar-overlay').classList.remove('show'); }
+function toggleGrupo(id){ const g=document.getElementById('grupo-'+id); if(g) g.classList.toggle('aberto'); }
 function irAba(id){
   if(modoConsulta && !ABAS_CONSULTA.includes(id)) return;
   document.querySelectorAll('.aba').forEach(a=>a.classList.remove('ativo'));
   document.getElementById('aba-'+id).classList.add('ativo');
   document.querySelectorAll('.sidebar-nav button').forEach(b=>b.classList.remove('ativo'));
+  document.querySelectorAll('.nav-grupo').forEach(g=>g.classList.remove('tem-ativo'));
   const btn=[...document.querySelectorAll('.sidebar-nav button')].find(b=>b.getAttribute('onclick')===`irAba('${id}')`);
-  if(btn) btn.classList.add('ativo');
+  if(btn){ btn.classList.add('ativo'); const g=btn.closest('.nav-grupo'); if(g) g.classList.add('aberto','tem-ativo'); }
   const tt=document.getElementById('topbar-titulo'); if(tt) tt.textContent=NOMES_ABAS[id]||id;
   if(id==='vendas') renderVendas();
   if(id==='dashvendas') renderDashVendas();
@@ -3235,6 +3244,8 @@ function atualizarAvisosPosVenda(){
   const n=venc.length+vencendo.length;
   const badge=document.getElementById('badge-posvenda');
   if(badge){ badge.style.display=n?'inline-block':'none'; badge.textContent=n; badge.style.background=venc.length?'#DC2626':'#F59E0B'; }
+  const badgeG=document.getElementById('badge-grupo-vendas');
+  if(badgeG){ badgeG.style.display=n?'inline-block':'none'; badgeG.textContent=n; badgeG.style.background=venc.length?'#DC2626':'#F59E0B'; }
   const el=document.getElementById('aviso-posvenda'); if(!el) return;
   if(!n || avisoPosVendaFechado){ el.style.display='none'; return; }
   const nomes=lista=>lista.slice(0,4).map(p=>p.cliente.split(' ')[0]+(p.prazo&&p.status!=='aguardando_retirada'?' ('+fmtDataBR(p.prazo).slice(0,5)+')':'')).join(', ')+(lista.length>4?' e mais '+(lista.length-4):'');
@@ -5945,6 +5956,7 @@ function aplicarModoConsulta(){
     if(m && !ABAS_CONSULTA.includes(m[1])) b.style.display='none';
   });
   document.querySelectorAll('.sidebar-nav .sidebar-sep').forEach(s=>{ s.style.display='none'; });
+  document.querySelectorAll('.nav-grupo').forEach(g=>{ g.style.display=[...g.querySelectorAll('.nav-sub button')].some(b=>b.style.display!=='none')?'':'none'; });
   const v=document.querySelector('.sidebar-version'); if(v) v.textContent='Consulta';
   document.querySelectorAll('#aba-exportar button[onclick^="exportarPDF("]').forEach(b=>{
     const t=(b.getAttribute('onclick').match(/exportarPDF\('(\w+)'\)/)||[])[1];
