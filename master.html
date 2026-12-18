@@ -642,6 +642,19 @@
   <!-- ENTREGAS -->
   <div id="aba-dashentregas" class="aba">
     <div class="avisos-entregador"></div>
+    <div class="toolbar" style="margin-bottom:8px">
+      <input id="de-busca" type="search" oninput="renderDashEntregas()" placeholder="Buscar por nº da venda, cliente, endereço, telefone ou produto..." autocomplete="off">
+      <select id="de-status" onchange="renderDashEntregas()">
+        <option value="">Todos os status</option>
+        <option value="agendado">Agendado</option>
+        <option value="em_rota">Em Rota</option>
+        <option value="entregue">Entregue</option>
+        <option value="reagendado">Reagendado</option>
+      </select>
+      <select id="de-ent" onchange="renderDashEntregas()"></select>
+      <input type="date" id="de-data" onchange="renderDashEntregas()" title="Filtrar por um dia específico">
+      <button class="btn btn-ghost" onclick="limparFiltrosDashEntregas()">Limpar filtros</button>
+    </div>
     <div class="toolbar" style="margin-bottom:14px">
       <select id="de-periodo" onchange="renderDashEntregas()">
         <option value="hoje">Hoje</option>
@@ -4501,7 +4514,7 @@ async function gravarEntregadorEntregas(ids,entId){
 }
 async function mudarEntregadorDash(id,valor){
   if(!valor) return;
-  if(await gravarEntregadorEntregas([id],Number(valor))) renderEntregas();
+  if(await gravarEntregadorEntregas([id],valor==='__nenhum'?null:Number(valor))) renderEntregas();
 }
 async function atribuirSelecionadasDash(){
   const v=document.getElementById('de-barra-ent').value;
@@ -4519,9 +4532,54 @@ async function recarregarEntregasDash(){
   if(btn) btn.textContent='↻ Atualizar';
   renderEntregas();
 }
+function limparFiltrosDashEntregas(){
+  ['de-busca','de-status','de-ent','de-data'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
+  renderDashEntregas();
+}
+function semAcento(t){ return String(t==null?'':t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+// resultado da busca: procura em TODAS as datas (o periodo abaixo nao limita a busca)
+function secaoBuscaDashEntregas(vis,hoje){
+  const q=semAcento(document.getElementById('de-busca')?.value||'').trim();
+  const st=document.getElementById('de-status')?.value||'';
+  const en=document.getElementById('de-ent')?.value||'';
+  const dia=document.getElementById('de-data')?.value||'';
+  if(!q&&!st&&!en&&!dia) return '';
+  const qd=q.replace(/\D/g,'');
+  const lista=vis.filter(e=>{
+    if(st&&e.status!==st) return false;
+    if(en==='__sem'){ if(e.entregadorId) return false; } else if(en&&String(e.entregadorId)!==en) return false;
+    if(dia&&e.dataISO!==dia) return false;
+    if(q){
+      const numVenda=e.vendaId||(e.posVendaId?posVendas.find(p=>p.id==e.posVendaId)?.venda_id:null);
+      const texto=semAcento([e.cliente,e.end,e.itens,e.obs].join(' '));
+      const tel=String(telDaEntrega(e)||'').replace(/\D/g,'');
+      if(!(bateNumeroVenda(q,numVenda)||texto.includes(q)||(qd.length>=4&&tel.includes(qd)))) return false;
+    }
+    return true;
+  }).sort((a,b)=>(b.dataISO||'').localeCompare(a.dataISO||'')||String(a.periodo).localeCompare(String(b.periodo)));
+  const MAX=100;
+  const linhas=lista.slice(0,MAX).map(e=>{
+    const atras=(e.dataISO||'')<hoje&&ENT_ABERTA.includes(e.status);
+    const numVenda=e.vendaId||(e.posVendaId?posVendas.find(p=>p.id==e.posVendaId)?.venda_id:null);
+    return '<tr'+(atras?' style="background:#FEF2F2"':'')+'><td><b>'+escH(e.data)+'</b>'+(atras?'<div style="font-size:10.5px;color:#B91C1C;font-weight:700">atrasada</div>':'')+'</td>'
+      +'<td>'+badge(escH(e.periodo),'badge-cinza')+'</td>'
+      +'<td><b>'+escH(e.cliente)+'</b> '+tagPosVenda(e)+(numVenda?'<div style="font-size:11px;color:var(--sub)">venda #'+numVenda+'</div>':'')+'</td>'
+      +'<td style="font-size:12px;color:var(--sub);max-width:190px">'+escH(cidadeCurta(e)||'—')+'</td>'
+      +'<td style="font-size:12px;color:var(--sub);max-width:200px">'+escH(e.itens||'—')+'</td>'
+      +'<td>'+chipStatusEnt(e)+'</td>'
+      +'<td><select onchange="mudarEntregadorDash('+e.id+',this.value)" style="border:1.5px solid var(--borda);border-radius:6px;padding:4px 8px;font-size:12px;background:#fff"><option value="__nenhum"'+(!e.entregadorId?' selected':'')+'>— sem entregador —</option>'+entregadores.map(x=>'<option value="'+x.id+'"'+(String(e.entregadorId)===String(x.id)?' selected':'')+'>'+escH(x.nome)+'</option>').join('')+'</select></td>'
+      +'<td><button class="btn btn-sm btn-ghost" onclick="editarEntrega('+e.id+')">Abrir</button></td></tr>';
+  }).join('');
+  return '<div class="card" style="margin-bottom:14px;border:1.5px solid #93C5FD"><div style="font-weight:800;font-size:14px;margin-bottom:4px">🔎 Resultado da busca ('+lista.length+')</div>'
+    +'<div style="font-size:12px;color:var(--sub);margin-bottom:8px">Procura em todas as datas, sem depender do período escolhido. Entregas canceladas não aparecem.</div>'
+    +(lista.length?'<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Período</th><th>Cliente</th><th>Local</th><th>Itens</th><th>Status</th><th>Entregador</th><th></th></tr></thead><tbody>'+linhas+'</tbody></table></div>'+(lista.length>MAX?'<div style="font-size:12px;color:var(--sub);margin-top:6px">Mostrando as '+MAX+' mais recentes. Refine a busca para ver as demais.</div>':'')
+      :'<div style="color:var(--sub);font-size:13px">Nenhuma entrega encontrada com esses filtros.</div>')+'</div>';
+}
 function renderDashEntregas(){
   atualizarBadgeLogistica();
   const el=document.getElementById('de-conteudo'); if(!el) return;
+  const selEnt=document.getElementById('de-ent');
+  if(selEnt){ const v=selEnt.value; selEnt.innerHTML='<option value="">Todos os entregadores</option><option value="__sem">⚠ Sem entregador</option>'+entregadores.map(x=>'<option value="'+x.id+'">'+escH(x.nome)+'</option>').join(''); if([...selEnt.options].some(o=>o.value===v)) selEnt.value=v; }
   const hoje=hojeISO(), per=periodoDashEntregas();
   const vis=entregas.filter(entregaVisivel);
   const doPeriodo=vis.filter(e=>(e.dataISO||'')>=per.de&&(e.dataISO||'')<=per.ate);
@@ -4576,7 +4634,7 @@ function renderDashEntregas(){
     +'<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Cliente</th><th>Entregador</th><th>Status</th></tr></thead><tbody>'
     +atrasComEnt.slice(0,40).map(e=>{ const ent=entregadores.find(x=>x.id==e.entregadorId); return '<tr><td><b>'+escH(e.data)+'</b></td><td>'+escH(e.cliente)+' '+tagPosVenda(e)+'</td><td>'+escH(ent?ent.nome:'—')+'</td><td>'+chipStatusEnt(e)+'</td></tr>'; }).join('')
     +'</tbody></table></div>'+(atrasComEnt.length>40?'<div style="font-size:12px;color:var(--sub)">Mostrando as 40 mais recentes.</div>':'')+'</div>':'';
-  el.innerHTML=aviso+'<div class="kpi-grid">'+kpis+'</div>'+secSem+secEnt+secAtras;
+  el.innerHTML=secaoBuscaDashEntregas(vis,hoje)+aviso+'<div class="kpi-grid">'+kpis+'</div>'+secSem+secEnt+secAtras;
   const at=document.getElementById('de-atualizado'); if(at) at.textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 }
 
