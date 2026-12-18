@@ -1237,6 +1237,16 @@
         </div>
         <div style="font-size:12.5px;color:#166534">Valor restante na 1ª forma: <b id="v-valor1-restante">R$ 0,00</b></div>
       </div>
+      <div id="bloco-boleto" style="display:none;background:#FFFBEB;border:1.5px solid #FDE68A;border-radius:10px;padding:12px 14px;margin-bottom:10px">
+        <div style="font-size:12px;font-weight:700;color:#92400E;margin-bottom:10px">Boletos</div>
+        <div class="grid2" style="margin-bottom:10px;align-items:end">
+          <div class="field" style="margin:0"><label>Quantos boletos?</label><input id="v-bol-qtd" type="number" min="1" max="24" value="1" oninput="Boletos.qtd()" style="border:1.5px solid #FDE68A;border-radius:8px;padding:7px 10px;font-size:13px;width:100%"></div>
+          <button type="button" class="btn btn-ghost" onclick="Boletos.igual()">Dividir igualmente</button>
+        </div>
+        <div style="font-size:11px;font-weight:700;color:var(--sub);text-transform:uppercase;margin-bottom:6px">Vencimento e valor de cada boleto</div>
+        <div id="v-bol-lista"></div>
+        <div id="v-bol-resumo" style="font-size:12.5px;margin-top:6px"></div>
+      </div>
       <div class="field"><label>Endereço de Entrega</label><input id="v-end-rua" placeholder="Rua / Avenida / Logradouro"></div>
       <div class="grid3">
         <div class="field"><label>Número</label><input id="v-end-num" placeholder="Nº"></div>
@@ -1639,7 +1649,8 @@ function vendaFromRow(r){
     pgtoRecebido:r.pgto_recebido||'nao', vendedoraId:r.vendedora_id, perfilVendedoraId:r.perfil_vendedora_id,
     status:r.status, data:fmtDataBR(r.data_venda), dataISO:r.data_venda||'',
     previsao:fmtDataBR(r.previsao_iso), previsaoISO:r.previsao_iso||'',
-    obs:r.obs||'', criadoEm:r.criado_em||'', dataRecebimento:r.data_recebimento||''
+    obs:r.obs||'', criadoEm:r.criado_em||'', dataRecebimento:r.data_recebimento||'',
+    taxaEstimada:!!r.taxa_estimada, taxaEstimada2:!!r.taxa_estimada2, boletos:Array.isArray(r.boletos)?r.boletos:[], boletoAutorizacao:r.boleto_autorizacao||''
   };
 }
 function vendaToRow(obj){
@@ -1652,7 +1663,8 @@ function vendaToRow(obj){
     pgto2:obj.pgto2||null, bandeira2:obj.bandeira2||null, parcelas2:obj.parcelas2?String(obj.parcelas2):null,
     taxa_pct2:obj.taxaPct2||0, taxa_valor2:obj.taxaValor2||0, valor2:obj.valor2||0,
     pgto_recebido:obj.pgtoRecebido, data_recebimento:obj.dataRecebimento||null, vendedora_id:obj.vendedoraId||null, perfil_vendedora_id:obj.perfilVendedoraId||null,
-    status:obj.status, previsao_iso:obj.previsaoISO||null, obs:obj.obs, data_venda:obj.dataISO
+    status:obj.status, previsao_iso:obj.previsaoISO||null, obs:obj.obs, data_venda:obj.dataISO,
+    taxa_estimada:!!obj.taxaEstimada, taxa_estimada2:!!obj.taxaEstimada2, boletos:obj.boletos||[], boleto_autorizacao:obj.boletoAutorizacao||null
   };
 }
 function entregaFromRow(r){
@@ -3681,6 +3693,124 @@ function getTaxaPct(pgto, bandeira, parcelas){
   const n = Number(parcelas) || 1;
   return t.credito[n] || 0;
 }
+// ─── BOLETOS: quantidade, vencimento e valor de cada um (mesmo codigo no Master e nas Vendedoras) ───
+// Taxa estimada: a vendedora nao informa a bandeira; usa-se a media ponderada pelo uso real (Mastercard 54%, Visa 39%, Elo 7%)
+const PESO_BANDEIRA = { mastercard:0.54, visa:0.39, elo:0.07 };
+function taxaMediaCartao(pgto, parcelas){
+  const n = Number(parcelas) || 1; let t = 0;
+  Object.keys(PESO_BANDEIRA).forEach(b=>{
+    const tb = TAXAS_STONE[b];
+    const r = pgto==='Cartão Débito' ? tb.debito : tb.credito[n];
+    t += PESO_BANDEIRA[b] * (r || 0);
+  });
+  return Math.round(t*100)/100;
+}
+// {pct, est}: est=true quando a taxa e uma estimativa (cartao sem bandeira informada)
+function taxaDaForma(pgto, bandeira, parcelas){
+  if(pgto==='Pix Maquininha') return { pct:TAXAS_STONE.pix, est:false };
+  if(pgto==='Link de Pagamento') return { pct:getTaxaPct(pgto,'link',parcelas), est:false };
+  if(['Cartão Débito','Cartão Crédito','Parcelado'].includes(pgto)){
+    if(bandeira && TAXAS_STONE[bandeira]) return { pct:getTaxaPct(pgto,bandeira,parcelas), est:false };
+    return { pct:taxaMediaCartao(pgto,parcelas), est:true };
+  }
+  return { pct:0, est:false };
+}
+const Boletos = (function(){
+  let lista = [], manual = false, base = 0, ids = {};
+  const r2 = n => Math.round((Number(n)||0)*100)/100;
+  const pad = n => String(n).padStart(2,'0');
+  const R = n => (Number(n)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  function hoje(){ const d=new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+  function somaMes(iso, n){
+    const p = iso.split('-').map(Number), t = p[1]-1+n;
+    const ano = p[0]+Math.floor(t/12), mes = ((t%12)+12)%12;
+    const ult = new Date(ano,mes+1,0).getDate();
+    return ano+'-'+pad(mes+1)+'-'+pad(Math.min(p[2],ult));
+  }
+  function dataBR(iso){ return /^\d{4}-\d{2}-\d{2}/.test(iso||'') ? iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4) : '—'; }
+  function qtdPedida(){
+    const el = document.getElementById(ids.qtd);
+    return Math.min(24, Math.max(1, Math.floor(Number(el && el.value) || 1)));
+  }
+  // divide o valor em partes iguais (em centavos); o ultimo boleto leva a diferenca. Vencimentos de mes em mes.
+  function dividir(qtd){
+    const cents = Math.round(base*100), n = Math.max(1,qtd), cada = Math.floor(cents/n)/100;
+    const primeira = (lista[0] && /^\d{4}-\d{2}-\d{2}$/.test(lista[0].data)) ? lista[0].data : somaMes(hoje(),1);
+    const nova = []; let acum = 0;
+    for(let i=0;i<n;i++){
+      const v = i<n-1 ? cada : r2(base-acum);
+      acum = r2(acum+v);
+      nova.push({ data:somaMes(primeira,i), valor:v, pago:false });
+    }
+    lista = nova; manual = false;
+    const q = document.getElementById(ids.qtd); if(q) q.value = n;
+  }
+  function resumo(){
+    const el = document.getElementById(ids.resumo); if(!el) return;
+    const soma = r2(lista.reduce((a,b)=>a+(Number(b.valor)||0),0)), dif = r2(base-soma);
+    el.innerHTML = dif===0
+      ? '<span style="color:#166534;font-weight:700">✔ Soma dos boletos: '+R(soma)+'</span>'
+      : '<span style="color:#B91C1C;font-weight:700">Soma dos boletos: '+R(soma)+' — '+(dif>0?'faltam ':'passou ')+R(Math.abs(dif))+' para fechar '+R(base)+'</span>';
+  }
+  function render(){
+    const box = document.getElementById(ids.lista); if(!box) return;
+    const est = 'border:1.5px solid #FDE68A;border-radius:8px;padding:8px 10px;font-size:13px;width:100%;background:#fff';
+    box.innerHTML = lista.map((b,i)=>'<div style="display:grid;grid-template-columns:22px 1fr 1fr;gap:6px;align-items:center;margin-bottom:6px">'
+      +'<span style="font-size:12px;font-weight:700;color:#92400E">'+(i+1)+'</span>'
+      +'<input type="date" value="'+b.data+'" onchange="Boletos.data('+i+',this.value)" style="'+est+'">'
+      +'<input type="number" min="0.01" step="0.01" value="'+b.valor+'" oninput="Boletos.valor('+i+',this.value)" style="'+est+'"></div>').join('');
+    resumo();
+  }
+  return {
+    // ids: {bloco, qtd, lista, resumo}
+    iniciar(cfg){ ids = cfg; },
+    // chamado toda vez que o valor da venda muda; valorBoleto = quanto da venda vai no boleto (0 = nao e boleto)
+    atualizar(valorBoleto){
+      const novo = r2(valorBoleto), bloco = document.getElementById(ids.bloco);
+      if(bloco) bloco.style.display = novo>0 ? 'block' : 'none';
+      if(novo<=0){ lista=[]; manual=false; base=0; return; }
+      const mudou = novo!==base; base = novo;
+      if(!lista.length){ dividir(qtdPedida()); render(); }
+      else if(mudou && !manual){ dividir(lista.length); render(); }
+      else if(mudou) render();
+      else resumo();
+    },
+    qtd(){ if(base<=0) return; dividir(qtdPedida()); render(); },
+    igual(){ if(base<=0) return; dividir(lista.length||qtdPedida()); render(); },
+    data(i, v){ if(lista[i]) lista[i].data = v; },
+    valor(i, v){ if(lista[i]){ lista[i].valor = Number(v)||0; manual = true; resumo(); } },
+    // carrega boletos ja salvos (editar venda)
+    carregar(arr){
+      lista = (arr||[]).map(b=>({ data:String(b.data||'').slice(0,10), valor:Number(b.valor)||0, pago:!!b.pago }));
+      manual = true;
+      const q = document.getElementById(ids.qtd); if(q) q.value = lista.length || 1;
+      if(lista.length && base>0) render();
+    },
+    limpar(){
+      lista = []; manual = false; base = 0;
+      const q = document.getElementById(ids.qtd); if(q) q.value = 1;
+      const bloco = document.getElementById(ids.bloco); if(bloco) bloco.style.display = 'none';
+    },
+    // devolve '' se estiver tudo certo, ou a mensagem do que falta
+    validar(){
+      if(base<=0) return '';
+      if(!lista.length) return 'Informe os boletos (quantidade, datas e valores).';
+      for(let i=0;i<lista.length;i++){
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(lista[i].data||'')) return 'Informe a data do boleto '+(i+1)+'.';
+        if(!(Number(lista[i].valor)>0)) return 'Informe o valor do boleto '+(i+1)+'.';
+      }
+      const soma = r2(lista.reduce((a,b)=>a+(Number(b.valor)||0),0));
+      if(r2(base-soma)!==0) return 'A soma dos boletos ('+R(soma)+') precisa ser igual a '+R(base)+', o valor da venda no boleto.';
+      return '';
+    },
+    dados(){ return base>0 ? lista.map((b,i)=>({ n:i+1, data:b.data, valor:r2(b.valor), pago:!!b.pago })) : []; },
+    // linhas de texto para mostrar boletos ja salvos
+    linhas(arr){ return (arr||[]).map((b,i,a)=>(i+1)+'/'+a.length+' — '+dataBR(b.data)+' — '+R(b.valor)+(b.pago?' (pago)':'')); },
+    R, dataBR
+  };
+})();
+Boletos.iniciar({ bloco:'bloco-boleto', qtd:'v-bol-qtd', lista:'v-bol-lista', resumo:'v-bol-resumo' });
+
 function onPgtoChange(){
   const pgto = document.getElementById('v-pgto').value;
   const bloco = document.getElementById('bloco-maquininha');
@@ -3792,11 +3922,11 @@ function calcTotalVenda(){
   const usaMaq1 = ['Pix Maquininha','Cartão Débito','Cartão Crédito','Parcelado','Link de Pagamento'].includes(pgto);
   const resumo = document.getElementById('resumo-taxa'); const linhaLiq = document.getElementById('linha-liquido');
   let taxaValor1 = 0, liquido1 = valor1;
-  if(usaMaq1 && valor1 > 0 && (bandeira || pgto==='Pix Maquininha' || pgto==='Link de Pagamento')){
-    const taxaPct = getTaxaPct(pgto, pgto==='Pix Maquininha'?'pix': pgto==='Link de Pagamento'?'link':bandeira, parcelas);
+  if(usaMaq1 && valor1 > 0){
+    const tx1 = taxaDaForma(pgto, bandeira, parcelas); const taxaPct = tx1.pct;
     taxaValor1 = valor1 * (taxaPct/100); liquido1 = valor1 - taxaValor1;
     if(resumo){ resumo.style.display='block';
-      document.getElementById('taxa-pct-label').textContent = taxaPct.toFixed(2).replace('.',',')+' %';
+      document.getElementById('taxa-pct-label').textContent = taxaPct.toFixed(2).replace('.',',')+' %'+(tx1.est?' (estimada: escolha a bandeira para o valor exato)':'');
       document.getElementById('taxa-valor-label').textContent = '-'+fmtR(taxaValor1);
       document.getElementById('taxa-liquido-label').textContent = fmtR(liquido1);
     }
@@ -3808,8 +3938,8 @@ function calcTotalVenda(){
     const bandeira2 = document.getElementById('v-bandeira2')?.value||'';
     const parcelas2 = document.getElementById('v-parcelas2')?.value||'1';
     const usaMaq2 = ['Pix Maquininha','Cartão Débito','Cartão Crédito','Parcelado','Link de Pagamento'].includes(pgto2);
-    if(usaMaq2 && (bandeira2 || pgto2==='Pix Maquininha' || pgto2==='Link de Pagamento')){
-      const taxaPct2 = getTaxaPct(pgto2, pgto2==='Pix Maquininha'?'pix': pgto2==='Link de Pagamento'?'link':bandeira2, parcelas2);
+    if(usaMaq2){
+      const taxaPct2 = taxaDaForma(pgto2, bandeira2, parcelas2).pct;
       taxaValor2 = valor2 * (taxaPct2/100); liquido2 = valor2 - taxaValor2;
     }
   }
@@ -3819,11 +3949,23 @@ function calcTotalVenda(){
     if((usaMaq1||taxaValor2>0) && (liquido1<valor1 || taxaValor2>0)){ linhaLiq.style.display='flex'; document.getElementById('total-liquido-preview').textContent = fmtR(liquidoTotal); }
     else linhaLiq.style.display='none';
   }
+  // quanto da venda vai no boleto (forma 1 ou forma 2)
+  const pgto2B = dividir ? (document.getElementById('v-pgto2')?.value||'') : '';
+  Boletos.atualizar(pgto==='Boleto' ? valor1 : (pgto2B==='Boleto' ? valor2 : 0));
 }
 function verificarAutoEntrega(){
   const data=document.getElementById('v-previsao')?.value;
   const av=document.getElementById('auto-entrega-aviso');
   if(av) av.style.display=data?'block':'none';
+}
+// etiqueta do boleto na lista de vendas
+function boletoBadgeHTML(v){
+  if(!(v.boletos&&v.boletos.length) && v.pgto!=='Boleto' && v.pgto2!=='Boleto') return '';
+  const n=(v.boletos||[]).length, st=v.boletoAutorizacao;
+  const cor=st==='pendente'?'#B45309':st==='recusada'?'#B91C1C':'#166534';
+  const txt=st==='pendente'?'aguardando autorização':st==='recusada'?'não autorizado':st==='aprovada'?'autorizado':'';
+  const dicas=Boletos.linhas(v.boletos||[]).join(' | ');
+  return '<div title="'+escH(dicas)+'" style="font-size:10px;font-weight:700;color:'+cor+';margin-top:2px">🧾 '+(n?n+'x boleto':'boleto')+(txt?' · '+txt:'')+'</div>';
 }
 function renderVendas(){
   const busca=(document.getElementById('busca-venda')?.value||'').toLowerCase();
@@ -3897,7 +4039,7 @@ function renderVendas(){
     <td style="font-size:12px;color:var(--sub)">${fmtR(subtotal)}</td>
     <td style="font-size:12px">${descValor>0?`<span style="color:var(--vm)">-${fmtR(descValor)}</span>${v.descontoObs?`<div style="font-size:10px;color:var(--sub)">${v.descontoObs}</div>`:''}`:'-'}</td>
     <td><b style="color:var(--verde)">${fmtR(v.total)}</b></td>
-    <td style="font-size:12px;text-align:center">${v.pgto2?`<div>${v.pgto}${(v.taxaPct||0)>0?` (${v.taxaPct.toFixed(2).replace('.',',')}%)`:''}</div><div style="border-top:1px dashed var(--borda);margin-top:2px;padding-top:2px">${v.pgto2}${(v.taxaPct2||0)>0?` (${v.taxaPct2.toFixed(2).replace('.',',')}%)`:''}</div>`:(temTaxa ? `<div style="font-weight:700;color:#B91C1C">${(v.taxaPct).toFixed(2).replace('.',',')}%</div><div style="font-size:10px;color:var(--sub)">${v.pgto}</div>` : `<span style="color:var(--sub);font-size:11px">${v.pgto||'—'}</span>`)}</td>
+    <td style="font-size:12px;text-align:center">${v.pgto2?`<div>${v.pgto}${(v.taxaPct||0)>0?` (${v.taxaEstimada?'~':''}${v.taxaPct.toFixed(2).replace('.',',')}%)`:''}</div><div style="border-top:1px dashed var(--borda);margin-top:2px;padding-top:2px">${v.pgto2}${(v.taxaPct2||0)>0?` (${v.taxaPct2.toFixed(2).replace('.',',')}%)`:''}</div>`:(temTaxa ? `<div style="font-weight:700;color:#B91C1C">${v.taxaEstimada?'~':''}${(v.taxaPct).toFixed(2).replace('.',',')}%</div><div style="font-size:10px;color:var(--sub)">${v.pgto}${v.taxaEstimada?' · taxa estimada':''}</div>` : `<span style="color:var(--sub);font-size:11px">${v.pgto||'—'}</span>`)}${boletoBadgeHTML(v)}</td>
     <td style="font-size:12px">${(temTaxa||v.pgto2) ? `<b style="color:#1A7A4A">${fmtR(v.valorLiquido||v.total)}</b><div style="font-size:10px;color:var(--sub)">-${fmtR((v.taxaValor||0)+(v.taxaValor2||0))}</div>` : `<span style="color:var(--sub);font-size:11px">—</span>`}</td>
     <td><select onchange="mudarPgtoRecebido(${v.id},this.value)" style="border:1.5px solid var(--borda);border-radius:6px;padding:4px 8px;font-size:12px;background:${v.pgtoRecebido==='sim'?'#DCFCE7':'#FEF9C3'}">
         <option value="nao"${v.pgtoRecebido!=='sim'?' selected':''}>Pendente</option><option value="sim"${v.pgtoRecebido==='sim'?' selected':''}>Recebido</option></select></td>
@@ -3934,7 +4076,7 @@ function abrirModalVenda(){
   document.getElementById('v-valor2').value='';
   document.getElementById('v-pgto2').value='Dinheiro';
   document.getElementById('bloco-maquininha2').style.display='none';
-  limparParcelas();
+  limparParcelas(); Boletos.limpar();
   popularSelectVendedoras(); renderItensVenda();
   document.getElementById('modal-venda').classList.add('open');
 }
@@ -3977,6 +4119,7 @@ function editarVenda(id){
     if(['Cartão Crédito','Parcelado'].includes(v.pgto2)) popularParcelasMaquininha(v.pgto2, v.bandeira2||'', document.getElementById('v-parcelas2'));
     if(v.parcelas2) document.getElementById('v-parcelas2').value=v.parcelas2;
   }
+  Boletos.carregar(v.boletos);
   verificarAutoEntrega(); renderItensVenda();
   document.getElementById('modal-venda').classList.add('open');
 }
@@ -4058,18 +4201,34 @@ async function salvarVenda(){
   const valor2 = Math.min(Math.max(0,valor2Raw), total);
   const valor1 = total - valor2;
   const usaMaq=['Pix Maquininha','Cartão Débito','Cartão Crédito','Parcelado','Link de Pagamento'].includes(pgto);
-  const taxaPct=usaMaq?getTaxaPct(pgto, pgto==='Pix Maquininha'?'pix':pgto==='Link de Pagamento'?'link':bandeira, parcelas):0;
+  const antV = editandoVenda ? vendas.find(v=>v.id===editandoVenda) : null;
+  const CARTOES = ['Cartão Débito','Cartão Crédito','Parcelado'];
+  // venda antiga (cartao sem taxa informada) com o pagamento intacto: nao mexe; so estima quando o pagamento e novo ou mudou
+  const semTaxaAntiga = (pg,bd,pc,apg,abd,apc,apct,aest)=> CARTOES.includes(pg) && !bd && !abd && !aest && !(apct>0) && apg===pg && String(apc||'1')===String(pc||'1');
+  const keep1 = !!antV && semTaxaAntiga(pgto,bandeira,parcelas,antV.pgto,antV.bandeira,antV.parcelas,antV.taxaPct,antV.taxaEstimada);
+  const tx1 = taxaDaForma(pgto,bandeira,parcelas);
+  const taxaPct = (usaMaq && !keep1) ? tx1.pct : 0;
+  const est1 = usaMaq && !keep1 && tx1.est;
   const taxaValor=valor1*(taxaPct/100);
-  let pgto2='', bandeira2='', parcelas2='', taxaPct2=0, taxaValor2=0;
+  let pgto2='', bandeira2='', parcelas2='', taxaPct2=0, taxaValor2=0, est2=false;
   if(dividirPgto && valor2>0){
     pgto2=document.getElementById('v-pgto2').value;
     bandeira2=document.getElementById('v-bandeira2')?.value||'';
     parcelas2=document.getElementById('v-parcelas2')?.value||'';
     const usaMaq2=['Pix Maquininha','Cartão Débito','Cartão Crédito','Parcelado','Link de Pagamento'].includes(pgto2);
-    taxaPct2=usaMaq2?getTaxaPct(pgto2, pgto2==='Pix Maquininha'?'pix':pgto2==='Link de Pagamento'?'link':bandeira2, parcelas2):0;
+    const keep2 = !!antV && semTaxaAntiga(pgto2,bandeira2,parcelas2,antV.pgto2,antV.bandeira2,antV.parcelas2,antV.taxaPct2,antV.taxaEstimada2);
+    const tx2 = taxaDaForma(pgto2,bandeira2,parcelas2);
+    taxaPct2 = (usaMaq2 && !keep2) ? tx2.pct : 0;
+    est2 = usaMaq2 && !keep2 && tx2.est;
     taxaValor2=valor2*(taxaPct2/100);
     bandeira2=usaMaq2?bandeira2:''; parcelas2=usaMaq2?parcelas2:'';
   }
+  // boletos: quantidade, vencimentos e valores (Master/Administrativo salvando = ja autorizado; pedido da vendedora pendente continua pendente)
+  if(pgto==='Boleto' && pgto2==='Boleto'){ alert('Escolha Boleto em apenas uma das formas de pagamento.'); return; }
+  const erroBol = Boletos.validar();
+  if(erroBol){ alert(erroBol); return; }
+  const boletos = Boletos.dados();
+  const boletoAut = boletos.length ? ((antV && antV.boletoAutorizacao==='pendente') ? 'pendente' : 'aprovada') : null;
   const valorLiquido=(valor1-taxaValor)+(valor2-taxaValor2);
   const status=document.getElementById('v-status').value;
   const vendaAnterior = editandoVenda ? vendas.find(v=>v.id===editandoVenda) : null;
@@ -4091,6 +4250,7 @@ async function salvarVenda(){
     total, pgto, bandeira:usaMaq?bandeira:'', parcelas:usaMaq?parcelas:'',
     taxaPct:usaMaq?taxaPct:0, taxaValor:usaMaq?taxaValor:0, valorLiquido,
     pgto2:(dividirPgto&&valor2>0)?pgto2:'', bandeira2, parcelas2, taxaPct2, taxaValor2, valor2:(dividirPgto?valor2:0),
+    taxaEstimada:est1, taxaEstimada2:est2, boletos, boletoAutorizacao:boletoAut,
     pgtoRecebido:pgtoRecebidoNovo, dataRecebimento,
     vendedoraId, perfilVendedoraId: vendSel?.perfil_id||null,
     status, dataISO, previsaoISO,
@@ -4103,6 +4263,7 @@ async function salvarVenda(){
     const {data,error}=await sb.from('vendas').update(row).eq('id',editandoVenda).select().single();
     if(error){ btn.disabled=false; alert('Erro: '+error.message); return; }
     vendaId=data.id; vendas=vendas.map(v=>v.id===editandoVenda?vendaFromRow(data):v);
+    if(!boletos.length && antV && antV.boletoAutorizacao==='pendente') await encerrarPedidoBoleto(vendaId);
   } else {
     const {data,error}=await sb.from('vendas').insert(row).select().single();
     if(error){ btn.disabled=false; alert('Erro: '+error.message); return; }
@@ -5373,7 +5534,7 @@ function exportarPDF(tipo) {
         doc.autoTable({ startY:y, margin:{left:14,right:14}, head:[['#','Data','Cliente','Cidade','Itens','Total','Taxa Maq.','Líquido','Pgto','Status']],
           body:(lista.length?lista:[null]).map(v=>{ if(!v) return ['','','Nenhuma venda feita no período (só recebimentos de vendas anteriores)','','','','','','','']; const temTaxa=(v.taxaPct||0)>0;
             return ['#'+v.id,v.data,v.cliente,cidadeDaVenda(v)==='Não informada'?'—':cidadeDaVenda(v),(v.itens||[]).map(i=>i.qtd+'x '+i.nome).join(', '), fmtR(v.total),
-              temTaxa?`${v.taxaPct.toFixed(2).replace('.',',')}%`:'—', temTaxa?fmtR(v.valorLiquido||v.total):'—',
+              temTaxa?`${v.taxaEstimada?'~':''}${v.taxaPct.toFixed(2).replace('.',',')}%`:'—', temTaxa?fmtR(v.valorLiquido||v.total):'—',
               v.pgtoRecebido==='sim'?'Recebido':'Pendente', v.status.charAt(0).toUpperCase()+v.status.slice(1)]; }),
           styles:{fontSize:7.5,cellPadding:2.5}, headStyles:{fillColor:[30,77,140],textColor:255,fontStyle:'bold'},
           alternateRowStyles:{fillColor:[240,244,248]},
@@ -5717,7 +5878,7 @@ async function login(){
 let solicitacoes = [];
 let decidindoSolicitacao = false;
 function escH(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-const NOME_TIPO_PEDIDO = { cancelamento:'Cancelamento', alteracao:'Alteração' };
+const NOME_TIPO_PEDIDO = { cancelamento:'Cancelamento', alteracao:'Alteração', boleto:'Boleto' };
 // atualiza venda, entregas dela e produtos com o que esta no banco (a vendedora pode ter criado/mudado coisas depois que o Master abriu)
 async function recarregarVendaDoBanco(id){
   const {data,error}=await sb.from('vendas').select('*').eq('id',id).maybeSingle();
@@ -5753,9 +5914,9 @@ function atualizarAvisosAutorizacao(){
   document.title=(pend.length?'('+pend.length+') ':'')+'EstoqueMax Master – Controle de Estofados';
   const el=document.getElementById('aviso-autoriz'); if(!el) return;
   if(!pend.length || modoConsulta){ el.style.display='none'; return; }
-  const nC=pend.filter(s=>s.tipo==='cancelamento').length, nA=pend.length-nC;
+  const nC=pend.filter(s=>s.tipo==='cancelamento').length, nB=pend.filter(s=>s.tipo==='boleto').length, nA=pend.length-nC-nB;
   el.style.display='flex';
-  el.innerHTML=`<div style="flex:1"><b>🔔 ${pend.length} pedido(s) de vendedora aguardando sua autorização</b><div style="margin-top:3px">${[nC?nC+' cancelamento(s)':'', nA?nA+' alteração(ões)':''].filter(Boolean).join(' · ')} — ${pend.slice(0,4).map(s=>escH(s.vendedora_nome||'Vendedora')+' (venda #'+s.venda_id+')').join(', ')}${pend.length>4?' e mais '+(pend.length-4):''}</div></div>
+  el.innerHTML=`<div style="flex:1"><b>🔔 ${pend.length} pedido(s) de vendedora aguardando sua autorização</b><div style="margin-top:3px">${[nC?nC+' cancelamento(s)':'', nA?nA+' alteração(ões)':'', nB?nB+' venda(s) no boleto':''].filter(Boolean).join(' · ')} — ${pend.slice(0,4).map(s=>escH(s.vendedora_nome||'Vendedora')+' (venda #'+s.venda_id+')').join(', ')}${pend.length>4?' e mais '+(pend.length-4):''}</div></div>
     <button class="btn btn-sm btn-primary" onclick="irAba('autorizacoes')">Ver pedidos</button>`;
 }
 function totalComAlteracao(v, itens){
@@ -5784,22 +5945,27 @@ function cartaoSolicitacao(s){
       <div style="margin-top:6px;${mudouObs?'font-weight:700':''}">Obs.: ${escH(obs)||'—'}</div>${total!=null?`<div style="margin-top:6px">Total: <b>${fmtR(total)}</b></div>`:''}</div>`;
     corpo=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${col('Como está','#6B7280','#F9FAFB',a.itens,a.obs,a.total)}${col('Como ficaria','#1A7A4A','#F0FDF4',d.itens,d.obs,novo?novo.total:null)}</div>
       <div style="font-size:11.5px;color:var(--sub);margin-top:6px">Mudou: ${[mudouItens?'produtos/cor/quantidade/preço':'', mudouObs?'observação':''].filter(Boolean).join(' e ')||'nada'}</div>`;
+  } else if(s.tipo==='boleto'){
+    const bl=(v&&v.boletos&&v.boletos.length)?v.boletos:((s.dados&&s.dados.boletos)||[]);
+    corpo='<div style="font-size:12.5px;margin-top:8px">'+(v?listaItensPedido(v.itens):'')+'</div>'
+      +'<div style="margin-top:8px;border:1.5px solid #FDE68A;background:#FFFBEB;border-radius:10px;padding:10px 12px;font-size:12.5px"><b>🧾 '+bl.length+' boleto(s)</b>'+Boletos.linhas(bl).map(l=>'<div>'+escH(l)+'</div>').join('')+'</div>'
+      +(pend?'<div style="font-size:11.5px;color:var(--sub);margin-top:6px">Aprovar: a venda segue no boleto. Recusar: avise a vendedora para trocar a forma de pagamento (você pode editar a venda).</div>':'');
   } else {
     corpo=`<div style="font-size:12.5px;margin-top:8px">${v?listaItensPedido(v.itens):''}</div>${pend?'<div style="font-size:11.5px;color:var(--sub);margin-top:6px">Ao aprovar: a venda é cancelada, o estoque volta e a entrega sai do calendário e do romaneio.</div>':''}`;
   }
   const alertas=[];
-  if(pend&&v){
+  if(pend&&v&&s.tipo!=='boleto'){
     if(v.status==='cancelado') alertas.push('Esta venda já está cancelada.');
     if(vendaJaEntregue(v)) alertas.push('BLOQUEADO: esta venda já foi ENTREGUE e não pode mais ser alterada nem cancelada por pedido. Use "Recusar".');
     else { const ep=entregaPassadaSemBaixa(v); if(ep) alertas.push('A entrega estava marcada para '+fmtDataBR(ep.dataISO)+' e ainda não teve baixa. Confirme que a venda NÃO foi entregue antes de aprovar.'); }
     if(v.pgtoRecebido==='sim') alertas.push('Atenção: o pagamento já está marcado como recebido — confira devolução ou diferença de valor.');
   }
   const decisao = pend ? '' : `<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:${s.status==='aprovada'?'#1A7A4A':'#B91C1C'}">${s.status==='aprovada'?'✔ Aprovado':'✖ Recusado'}${s.decidido_em?' em '+new Date(s.decidido_em).toLocaleDateString('pt-BR'):''}${s.resposta?' — '+escH(s.resposta):''}</div>`;
-  return `<div class="card" style="margin-bottom:12px;border-left:5px solid ${s.tipo==='cancelamento'?'#DC2626':'#2E6BC4'}">
+  return `<div class="card" style="margin-bottom:12px;border-left:5px solid ${s.tipo==='cancelamento'?'#DC2626':s.tipo==='boleto'?'#D97706':'#2E6BC4'}">
     <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
       <div><b style="font-size:15px">${NOME_TIPO_PEDIDO[s.tipo]||s.tipo} · Venda #${s.venda_id}${v?' — '+escH(v.cliente):''}</b>
         <div style="font-size:12px;color:var(--sub);margin-top:2px">Pedido por <b>${escH(s.vendedora_nome||'—')}</b> em ${quando}${v?' · venda de '+v.data+' · '+fmtR(v.total):''}</div></div>
-      ${pend?`<div style="display:flex;gap:8px;align-items:flex-start">${vendaJaEntregue(v)?'<button class="btn btn-sm" disabled style="background:#E5E7EB;color:#6B7280;cursor:not-allowed" title="Venda já entregue">🔒 Bloqueado</button>':`<button class="btn btn-sm btn-success" onclick="aprovarSolicitacao(${s.id})">✔ Aprovar</button>`}<button class="btn btn-sm" style="background:none;border:1.5px solid var(--vm);color:var(--vm)" onclick="recusarSolicitacao(${s.id})">✖ Recusar</button></div>`:''}
+      ${pend?`<div style="display:flex;gap:8px;align-items:flex-start">${(vendaJaEntregue(v)&&s.tipo!=='boleto')?'<button class="btn btn-sm" disabled style="background:#E5E7EB;color:#6B7280;cursor:not-allowed" title="Venda já entregue">🔒 Bloqueado</button>':`<button class="btn btn-sm btn-success" onclick="aprovarSolicitacao(${s.id})">✔ Aprovar</button>`}<button class="btn btn-sm" style="background:none;border:1.5px solid var(--vm);color:var(--vm)" onclick="recusarSolicitacao(${s.id})">✖ Recusar</button></div>`:''}
     </div>
     <div style="margin-top:8px;background:#FFFBEB;border-radius:8px;padding:8px 10px;font-size:13px"><b>Motivo:</b> ${escH(s.motivo)}</div>
     ${corpo}
@@ -5825,6 +5991,10 @@ async function aplicarAlteracaoVenda(v, depois){
   const patch={ itens, subtotal:t.subtotal, desconto:t.desconto, total:t.total, valor2, taxa_valor:taxaValor, taxa_valor2:taxaValor2, valor_liquido:(valor1-taxaValor)+(valor2-taxaValor2), obs };
   const {error}=await sb.from('vendas').update(patch).eq('id',v.id);
   if(error){ alert('Erro ao alterar a venda: '+error.message); return false; }
+  if((v.boletos||[]).length){
+    const somaB=v.boletos.reduce((a,b)=>a+(Number(b.valor)||0),0), baseB=v.pgto==='Boleto'?valor1:valor2;
+    if(Math.abs(somaB-baseB)>0.009) alert('ATENÇÃO: o valor da venda #'+v.id+' mudou e os boletos não fecham mais com ele.\n\nAbra a venda em Vendas > Editar e ajuste os boletos.');
+  }
   const assinatura=l=>JSON.stringify((l||[]).map(i=>[i.id,i.cor||'',Number(i.qtd)]));
   if(assinatura(v.itens)!==assinatura(itens)){ await ajustarEstoqueVenda(v.itens||[],1); await ajustarEstoqueVenda(itens,-1); }
   vendas=vendas.map(x=>x.id===v.id?{...x,itens,subtotal:t.subtotal,desconto:t.desconto,total:t.total,valor2,taxaValor,taxaValor2,valorLiquido:patch.valor_liquido,obs}:x);
@@ -5851,6 +6021,12 @@ async function pedidoAindaPendente(id){
   return true;
 }
 function atualizarTelasAposDecisao(){ renderAutorizacoes(); atualizarAvisosAutorizacao(); renderVendas(); renderProd(); renderDash(); renderEntregas(); renderCalendario(); }
+// venda que deixou de ser no boleto: o pedido pendente deixa de fazer sentido
+async function encerrarPedidoBoleto(vendaId){
+  const patch={status:'recusada', resposta:'Forma de pagamento alterada pelo administrador', decidido_em:new Date().toISOString()};
+  const {error}=await sb.from('solicitacoes_venda').update(patch).eq('venda_id',vendaId).eq('tipo','boleto').eq('status','pendente');
+  if(!error){ solicitacoes=solicitacoes.map(s=>(s.venda_id===vendaId&&s.tipo==='boleto'&&s.status==='pendente')?{...s,...patch}:s); atualizarAvisosAutorizacao(); }
+}
 async function aprovarSolicitacao(id){
   if(decidindoSolicitacao) return;
   const s=solicitacoes.find(x=>x.id===id); if(!s) return;
@@ -5859,6 +6035,16 @@ async function aprovarSolicitacao(id){
     if(!(await pedidoAindaPendente(id))) return;
     const v=await recarregarVendaDoBanco(s.venda_id);
     if(!v){ alert('Venda não encontrada.'); return; }
+    if(s.tipo==='boleto'){
+      if(v.status==='cancelado'){ alert('A venda está cancelada. Recuse este pedido.'); return; }
+      if(!(v.boletos&&v.boletos.length)){ alert('A venda não tem mais boletos cadastrados (foi alterada depois do pedido). Recuse este pedido.'); return; }
+      if(!confirm('Autorizar a venda #'+v.id+' ('+v.cliente+') no BOLETO?\n\n'+Boletos.linhas(v.boletos).join('\n'))) return;
+      const {error:errB}=await sb.from('vendas').update({boleto_autorizacao:'aprovada'}).eq('id',v.id);
+      if(errB){ alert('Não consegui autorizar: '+errB.message); return; }
+      vendas=vendas.map(x=>x.id===v.id?{...x,boletoAutorizacao:'aprovada'}:x);
+      await decidirSolicitacao(id,'aprovada',null);
+      atualizarTelasAposDecisao(); return;
+    }
     if(vendaJaEntregue(v)){ alert('A venda #'+v.id+' já foi ENTREGUE: o pedido não pode ser aprovado, para não mexer em valores e comissão.\n\nUse "Recusar".'); atualizarTelasAposDecisao(); return; }
     const semBaixa=entregaPassadaSemBaixa(v);
     if(semBaixa && !confirm('ATENÇÃO: a entrega desta venda estava marcada para '+fmtDataBR(semBaixa.dataISO)+' e não teve baixa.\n\nTem certeza de que ela AINDA NÃO foi entregue?')) return;
@@ -5888,7 +6074,15 @@ async function recusarSolicitacao(id){
   decidindoSolicitacao=true;
   try{
     if(!(await pedidoAindaPendente(id))) return;
-    if(await decidirSolicitacao(id,'recusada',motivo.trim())) atualizarTelasAposDecisao();
+    const sol=solicitacoes.find(x=>x.id===id);
+    if(await decidirSolicitacao(id,'recusada',motivo.trim())){
+      if(sol && sol.tipo==='boleto'){
+        const {error:errR}=await sb.from('vendas').update({boleto_autorizacao:'recusada'}).eq('id',sol.venda_id);
+        if(errR) alert('O pedido foi recusado, mas não consegui marcar a venda: '+errR.message);
+        else vendas=vendas.map(x=>x.id===sol.venda_id?{...x,boletoAutorizacao:'recusada'}:x);
+      }
+      atualizarTelasAposDecisao();
+    }
   } finally { decidindoSolicitacao=false; }
 }
 

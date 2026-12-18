@@ -141,16 +141,20 @@
           </select>
         </div>
         <div class="maq" id="blocomaq">
-          <div class="maq-titulo">Maquininha Stone</div>
-          <div class="row2">
-            <select id="vband" onchange="calcTaxaMaq()"><option value="">Selecione...</option><option value="mastercard">Mastercard</option><option value="visa">Visa</option><option value="elo">Elo</option><option value="amex">Amex</option></select>
-            <select id="vparc" onchange="calcT()"><option value="">Parcelas</option></select>
+          <div class="fi" style="margin-bottom:0"><label>Parcelas</label>
+            <select id="vparc" onchange="calcT()"></select>
           </div>
-          <div class="resumo-taxa" id="resumotaxa">
-            <div><span style="color:var(--sub)">Taxa:</span><span id="txpct" style="font-weight:700;color:#1E40AF"></span></div>
-            <div><span style="color:var(--sub)">Valor da taxa:</span><span id="txval" style="font-weight:700;color:var(--vm)"></span></div>
-            <div style="border-top:1px solid #E5E7EB;padding-top:6px"><span style="font-weight:700">Você recebe:</span><span id="txliq" style="font-weight:800;color:var(--verde)"></span></div>
+        </div>
+        <div class="maq" id="blocoboleto" style="background:#FFFBEB;border-color:#FDE68A">
+          <div class="maq-titulo" style="color:#92400E">Boletos</div>
+          <div class="row2" style="align-items:end;margin-bottom:8px">
+            <div class="fi" style="margin-bottom:0"><label>Quantos boletos?</label><input id="vbolqtd" type="number" min="1" max="24" value="1" oninput="Boletos.qtd()"></div>
+            <button type="button" onclick="Boletos.igual()" style="background:#fff;border:1.5px solid #D97706;color:#92400E;border-radius:10px;padding:11px;font-size:13px;font-weight:700;cursor:pointer">Dividir igualmente</button>
           </div>
+          <div style="font-size:11px;font-weight:700;color:var(--sub);text-transform:uppercase;margin-bottom:6px">Vencimento e valor de cada boleto</div>
+          <div id="vbollista"></div>
+          <div id="vbolresumo" style="font-size:12.5px;margin-top:6px"></div>
+          <div style="font-size:12px;color:#92400E;margin-top:8px">⚠ Venda no boleto precisa da autorização do administrador. A venda é registrada, mas ele decide se pode ser nessa forma.</div>
         </div>
 
         <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--sub);cursor:pointer;margin-bottom:10px">
@@ -166,9 +170,8 @@
             </select>
             <input id="vvalor2" type="number" min="0" step="0.01" placeholder="Valor desta forma" oninput="calcT()">
           </div>
-          <div class="row2" id="blocomaq2band" style="display:none">
-            <select id="vband2" onchange="calcTaxaMaq2()"><option value="">Selecione...</option><option value="mastercard">Mastercard</option><option value="visa">Visa</option><option value="elo">Elo</option><option value="amex">Amex</option></select>
-            <select id="vparc2"><option value="">Parcelas</option></select>
+          <div class="fi" id="blocomaq2band" style="display:none;margin-bottom:0"><label>Parcelas</label>
+            <select id="vparc2" onchange="calcT()"></select>
           </div>
           <div style="font-size:12px;color:#166534;margin-top:6px">Valor restante na 1ª forma: <b id="vvalor1restante">R$ 0,00</b></div>
         </div>
@@ -330,48 +333,137 @@ function getTaxaPct(pgto, bandeira, parcelas){
   const n = Number(parcelas) || 1;
   return t.credito[n] || 0;
 }
+// ─── BOLETOS: quantidade, vencimento e valor de cada um (mesmo codigo no Master e nas Vendedoras) ───
+// Taxa estimada: a vendedora nao informa a bandeira; usa-se a media ponderada pelo uso real (Mastercard 54%, Visa 39%, Elo 7%)
+const PESO_BANDEIRA = { mastercard:0.54, visa:0.39, elo:0.07 };
+function taxaMediaCartao(pgto, parcelas){
+  const n = Number(parcelas) || 1; let t = 0;
+  Object.keys(PESO_BANDEIRA).forEach(b=>{
+    const tb = TAXAS_STONE[b];
+    const r = pgto==='Cartão Débito' ? tb.debito : tb.credito[n];
+    t += PESO_BANDEIRA[b] * (r || 0);
+  });
+  return Math.round(t*100)/100;
+}
+// {pct, est}: est=true quando a taxa e uma estimativa (cartao sem bandeira informada)
+function taxaDaForma(pgto, bandeira, parcelas){
+  if(pgto==='Pix Maquininha') return { pct:TAXAS_STONE.pix, est:false };
+  if(pgto==='Link de Pagamento') return { pct:getTaxaPct(pgto,'link',parcelas), est:false };
+  if(['Cartão Débito','Cartão Crédito','Parcelado'].includes(pgto)){
+    if(bandeira && TAXAS_STONE[bandeira]) return { pct:getTaxaPct(pgto,bandeira,parcelas), est:false };
+    return { pct:taxaMediaCartao(pgto,parcelas), est:true };
+  }
+  return { pct:0, est:false };
+}
+const Boletos = (function(){
+  let lista = [], manual = false, base = 0, ids = {};
+  const r2 = n => Math.round((Number(n)||0)*100)/100;
+  const pad = n => String(n).padStart(2,'0');
+  const R = n => (Number(n)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  function hoje(){ const d=new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+  function somaMes(iso, n){
+    const p = iso.split('-').map(Number), t = p[1]-1+n;
+    const ano = p[0]+Math.floor(t/12), mes = ((t%12)+12)%12;
+    const ult = new Date(ano,mes+1,0).getDate();
+    return ano+'-'+pad(mes+1)+'-'+pad(Math.min(p[2],ult));
+  }
+  function dataBR(iso){ return /^\d{4}-\d{2}-\d{2}/.test(iso||'') ? iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4) : '—'; }
+  function qtdPedida(){
+    const el = document.getElementById(ids.qtd);
+    return Math.min(24, Math.max(1, Math.floor(Number(el && el.value) || 1)));
+  }
+  // divide o valor em partes iguais (em centavos); o ultimo boleto leva a diferenca. Vencimentos de mes em mes.
+  function dividir(qtd){
+    const cents = Math.round(base*100), n = Math.max(1,qtd), cada = Math.floor(cents/n)/100;
+    const primeira = (lista[0] && /^\d{4}-\d{2}-\d{2}$/.test(lista[0].data)) ? lista[0].data : somaMes(hoje(),1);
+    const nova = []; let acum = 0;
+    for(let i=0;i<n;i++){
+      const v = i<n-1 ? cada : r2(base-acum);
+      acum = r2(acum+v);
+      nova.push({ data:somaMes(primeira,i), valor:v, pago:false });
+    }
+    lista = nova; manual = false;
+    const q = document.getElementById(ids.qtd); if(q) q.value = n;
+  }
+  function resumo(){
+    const el = document.getElementById(ids.resumo); if(!el) return;
+    const soma = r2(lista.reduce((a,b)=>a+(Number(b.valor)||0),0)), dif = r2(base-soma);
+    el.innerHTML = dif===0
+      ? '<span style="color:#166534;font-weight:700">✔ Soma dos boletos: '+R(soma)+'</span>'
+      : '<span style="color:#B91C1C;font-weight:700">Soma dos boletos: '+R(soma)+' — '+(dif>0?'faltam ':'passou ')+R(Math.abs(dif))+' para fechar '+R(base)+'</span>';
+  }
+  function render(){
+    const box = document.getElementById(ids.lista); if(!box) return;
+    const est = 'border:1.5px solid #FDE68A;border-radius:8px;padding:8px 10px;font-size:13px;width:100%;background:#fff';
+    box.innerHTML = lista.map((b,i)=>'<div style="display:grid;grid-template-columns:22px 1fr 1fr;gap:6px;align-items:center;margin-bottom:6px">'
+      +'<span style="font-size:12px;font-weight:700;color:#92400E">'+(i+1)+'</span>'
+      +'<input type="date" value="'+b.data+'" onchange="Boletos.data('+i+',this.value)" style="'+est+'">'
+      +'<input type="number" min="0.01" step="0.01" value="'+b.valor+'" oninput="Boletos.valor('+i+',this.value)" style="'+est+'"></div>').join('');
+    resumo();
+  }
+  return {
+    // ids: {bloco, qtd, lista, resumo}
+    iniciar(cfg){ ids = cfg; },
+    // chamado toda vez que o valor da venda muda; valorBoleto = quanto da venda vai no boleto (0 = nao e boleto)
+    atualizar(valorBoleto){
+      const novo = r2(valorBoleto), bloco = document.getElementById(ids.bloco);
+      if(bloco) bloco.style.display = novo>0 ? 'block' : 'none';
+      if(novo<=0){ lista=[]; manual=false; base=0; return; }
+      const mudou = novo!==base; base = novo;
+      if(!lista.length){ dividir(qtdPedida()); render(); }
+      else if(mudou && !manual){ dividir(lista.length); render(); }
+      else if(mudou) render();
+      else resumo();
+    },
+    qtd(){ if(base<=0) return; dividir(qtdPedida()); render(); },
+    igual(){ if(base<=0) return; dividir(lista.length||qtdPedida()); render(); },
+    data(i, v){ if(lista[i]) lista[i].data = v; },
+    valor(i, v){ if(lista[i]){ lista[i].valor = Number(v)||0; manual = true; resumo(); } },
+    // carrega boletos ja salvos (editar venda)
+    carregar(arr){
+      lista = (arr||[]).map(b=>({ data:String(b.data||'').slice(0,10), valor:Number(b.valor)||0, pago:!!b.pago }));
+      manual = true;
+      const q = document.getElementById(ids.qtd); if(q) q.value = lista.length || 1;
+      if(lista.length && base>0) render();
+    },
+    limpar(){
+      lista = []; manual = false; base = 0;
+      const q = document.getElementById(ids.qtd); if(q) q.value = 1;
+      const bloco = document.getElementById(ids.bloco); if(bloco) bloco.style.display = 'none';
+    },
+    // devolve '' se estiver tudo certo, ou a mensagem do que falta
+    validar(){
+      if(base<=0) return '';
+      if(!lista.length) return 'Informe os boletos (quantidade, datas e valores).';
+      for(let i=0;i<lista.length;i++){
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(lista[i].data||'')) return 'Informe a data do boleto '+(i+1)+'.';
+        if(!(Number(lista[i].valor)>0)) return 'Informe o valor do boleto '+(i+1)+'.';
+      }
+      const soma = r2(lista.reduce((a,b)=>a+(Number(b.valor)||0),0));
+      if(r2(base-soma)!==0) return 'A soma dos boletos ('+R(soma)+') precisa ser igual a '+R(base)+', o valor da venda no boleto.';
+      return '';
+    },
+    dados(){ return base>0 ? lista.map((b,i)=>({ n:i+1, data:b.data, valor:r2(b.valor), pago:!!b.pago })) : []; },
+    // linhas de texto para mostrar boletos ja salvos
+    linhas(arr){ return (arr||[]).map((b,i,a)=>(i+1)+'/'+a.length+' — '+dataBR(b.data)+' — '+R(b.valor)+(b.pago?' (pago)':'')); },
+    R, dataBR
+  };
+})();
+
+const FORMAS_MAQ = ['Pix Maquininha','Cartão Débito','Cartão Crédito','Parcelado','Link de Pagamento'];
+const FORMAS_PARC = ['Cartão Crédito','Parcelado','Link de Pagamento']; // so estas pedem a quantidade de parcelas
+Boletos.iniciar({ bloco:'blocoboleto', qtd:'vbolqtd', lista:'vbollista', resumo:'vbolresumo' });
+// lista de 1x a 12x (sem percentual: a vendedora nao ve taxa); mantem a parcela ja escolhida
+function opcoesParcelas(sel){
+  const atual = sel.value || '1';
+  sel.innerHTML = Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'x</option>').join('');
+  sel.value = atual;
+}
 function onPgtoChange(){
   const pgto=document.getElementById('vp').value;
-  const bloco=document.getElementById('blocomaq');
-  const selBand=document.getElementById('vband');
-  const selParc=document.getElementById('vparc');
-  const usaMaq=['Pix Maquininha','Cartão Débito','Cartão Crédito','Parcelado','Link de Pagamento'].includes(pgto);
-  const isLink=pgto==='Link de Pagamento', isPix=pgto==='Pix Maquininha', isDebito=pgto==='Cartão Débito';
-  bloco.style.display=usaMaq?'block':'none';
-  if(usaMaq){
-    if(isLink){
-      selBand.innerHTML='<option value="link">Link</option>'; selBand.disabled=true; selParc.disabled=false;
-      selParc.innerHTML=Object.entries(TAXAS_STONE.link).map(([n,t])=>`<option value="${n}">${n==='1'?'1x':n+'x'} — ${t.toFixed(2).replace('.',',')}%</option>`).join('');
-    } else if(isPix){
-      selBand.innerHTML='<option value="pix">Pix</option>'; selBand.disabled=true;
-      selParc.innerHTML='<option value="1">À vista</option>'; selParc.disabled=true;
-    } else {
-      selBand.disabled=false;
-      const bands = isDebito ? [['mastercard','Mastercard'],['visa','Visa'],['elo','Elo']] : [['mastercard','Mastercard'],['visa','Visa'],['elo','Elo'],['amex','Amex']];
-      selBand.innerHTML='<option value="">Selecione...</option>'+bands.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
-      popularParcelas(pgto, selBand.value, selParc);
-    }
-  }
-  calcT();
-}
-function popularParcelas(pgto, bandeira, selParc){
-  const isDebito=pgto==='Cartão Débito', isPix=pgto==='Pix Maquininha';
-  if(pgto==='Link de Pagamento') return; // a lista do link ja vem pronta
-  if(isPix||isDebito){ selParc.innerHTML='<option value="1">À vista</option>'; selParc.disabled=true; }
-  else {
-    selParc.disabled=false;
-    const t=TAXAS_STONE[bandeira];
-    // sem bandeira escolhida ainda: mostra de 1x a 12x sem o percentual (a quantidade pode ser registrada mesmo assim)
-    const atual=selParc.options.length>2 ? selParc.value : '';
-    const nums=(t&&t.credito) ? Object.keys(t.credito) : Array.from({length:12},(_,i)=>String(i+1));
-    selParc.innerHTML=nums.map(n=>`<option value="${n}">${n==='1'?'1x':n+'x'}${(t&&t.credito)?' — '+t.credito[n].toFixed(2).replace('.',',')+'%':''}</option>`).join('');
-    if(atual && nums.includes(atual)) selParc.value=atual;
-  }
-}
-function calcTaxaMaq(){
-  const pgto=document.getElementById('vp').value;
-  const bandeira=document.getElementById('vband').value;
-  popularParcelas(pgto, bandeira, document.getElementById('vparc'));
+  const usaParc=FORMAS_PARC.includes(pgto);
+  document.getElementById('blocomaq').style.display=usaParc?'block':'none';
+  if(usaParc) opcoesParcelas(document.getElementById('vparc'));
   calcT();
 }
 function toggleDividir(){
@@ -383,26 +475,9 @@ function toggleDividir(){
 }
 function onPgto2Change(){
   const pgto=document.getElementById('vp2').value;
-  const wrap=document.getElementById('blocomaq2band');
-  const selBand=document.getElementById('vband2');
-  const selParc=document.getElementById('vparc2');
-  const usaMaq=['Pix Maquininha','Cartão Débito','Cartão Crédito','Parcelado','Link de Pagamento'].includes(pgto);
-  const isLink=pgto==='Link de Pagamento', isPix=pgto==='Pix Maquininha', isDebito=pgto==='Cartão Débito';
-  wrap.style.display=usaMaq?'grid':'none';
-  if(usaMaq){
-    if(isLink){
-      selBand.innerHTML='<option value="link">Link</option>'; selBand.disabled=true; selParc.disabled=false;
-      selParc.innerHTML=Object.entries(TAXAS_STONE.link).map(([n,t])=>`<option value="${n}">${n==='1'?'1x':n+'x'} — ${t.toFixed(2).replace('.',',')}%</option>`).join('');
-    } else if(isPix){
-      selBand.innerHTML='<option value="pix">Pix</option>'; selBand.disabled=true;
-      selParc.innerHTML='<option value="1">À vista</option>'; selParc.disabled=true;
-    } else {
-      selBand.disabled=false;
-      const bands = isDebito ? [['mastercard','Mastercard'],['visa','Visa'],['elo','Elo']] : [['mastercard','Mastercard'],['visa','Visa'],['elo','Elo'],['amex','Amex']];
-      selBand.innerHTML='<option value="">Selecione...</option>'+bands.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
-      popularParcelas(pgto, selBand.value, selParc);
-    }
-  }
+  const usaParc=FORMAS_PARC.includes(pgto);
+  document.getElementById('blocomaq2band').style.display=usaParc?'flex':'none';
+  if(usaParc) opcoesParcelas(document.getElementById('vparc2'));
   calcT();
 }
 
@@ -671,7 +746,8 @@ function detalhesVendaHTML(v){
   const cidade=[v.end_cidade,v.end_estado].filter(Boolean).join('/');
   const itens=(v.itens||[]).map(i=>`<div>${Number(i.qtd)||1}x ${escV(i.nome)}</div>`).join('');
   return `<div style="font-size:12px;color:var(--sub);margin-bottom:6px">📍 ${cidade?escV(cidade):'cidade não informada'}${v.previsao_iso?' · entrega '+new Date(v.previsao_iso+'T12:00:00').toLocaleDateString('pt-BR'):''}</div>
-    ${itens?`<div style="font-size:12.5px;line-height:1.5;margin-bottom:6px;padding:6px 8px;background:var(--fundo);border-radius:8px">${itens}</div>`:''}`;
+    ${itens?`<div style="font-size:12.5px;line-height:1.5;margin-bottom:6px;padding:6px 8px;background:var(--fundo);border-radius:8px">${itens}</div>`:''}
+    ${(v.boletos&&v.boletos.length)?`<div style="font-size:12px;line-height:1.5;margin-bottom:6px;padding:6px 8px;background:#FFFBEB;border-radius:8px"><b>🧾 Boletos</b>${Boletos.linhas(v.boletos).map(l=>'<div>'+l+'</div>').join('')}</div>`:''}`;
 }
 function dataVendaBR(v){ return v.data_venda ? new Date(String(v.data_venda).slice(0,10)+'T12:00:00').toLocaleDateString('pt-BR') : new Date(v.criado_em).toLocaleDateString('pt-BR'); }
 async function cD(){
@@ -744,7 +820,7 @@ async function baixarPedido(id){
 let pedidosCache=[], pedVenda=null, pedTipo='', pedItens=[], entsVendas={};
 // Depois de entregue nao se pede mais alteracao nem cancelamento (protege valores e comissao)
 function vendaEntregueV(v, m){ return v.status==='entregue' || ((m||entsVendas)[v.id]||[]).some(e=>e.status==='entregue'); }
-const NOME_PED={ cancelamento:'Cancelamento', alteracao:'Alteração' };
+const NOME_PED={ cancelamento:'Cancelamento', alteracao:'Alteração', boleto:'Boleto' };
 function escV(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 async function carregarPedidos(){
   const {data,error}=await buscarTudo(()=>sb.from('solicitacoes_venda').select('*',{count:'exact'}).eq('perfil_id',pid).order('criado_em',{ascending:false}));
@@ -753,13 +829,19 @@ async function carregarPedidos(){
 function situacaoPedidoHTML(p){
   const nome=NOME_PED[p.tipo]||p.tipo, quando=p.decidido_em?' em '+new Date(p.decidido_em).toLocaleDateString('pt-BR'):'';
   const caixa=(bg,cor,txt)=>`<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:${bg};color:${cor};font-size:12px;font-weight:700">${txt}</div>`;
+  if(p.tipo==='boleto'){
+    if(p.status==='pendente') return caixa('#FEF9C3','#92400E','⏳ Boleto aguardando autorização do administrador');
+    if(p.status==='aprovada') return caixa('#DCFCE7','#166534','✔ Boleto autorizado'+quando);
+    return caixa('#FEE2E2','#B91C1C','✖ Boleto não autorizado'+quando+(p.resposta?'<div style="font-weight:500;margin-top:3px">Resposta: '+escV(p.resposta)+'</div>':'')+'<div style="font-weight:500;margin-top:3px">Fale com o administrador para escolher outra forma de pagamento.</div>');
+  }
   if(p.status==='pendente') return caixa('#FEF9C3','#92400E',`⏳ ${nome} aguardando autorização do administrador<div style="font-weight:500;margin-top:3px">Motivo: ${escV(p.motivo)}</div><button onclick="desistirPedido(${p.id})" style="margin-top:6px;background:#fff;border:1px solid #D97706;color:#92400E;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer">Desistir do pedido</button>`);
   if(p.status==='aprovada') return caixa('#DCFCE7','#166534',`✔ ${nome} ${p.tipo==='alteracao'?'aprovada':'aprovado'}${quando}`);
   return caixa('#FEE2E2','#B91C1C',`✖ ${nome} ${p.tipo==='alteracao'?'recusada':'recusado'}${quando}${p.resposta?'<div style="font-weight:500;margin-top:3px">Resposta: '+escV(p.resposta)+'</div>':''}`);
 }
 function acoesVenda(v){
-  const p=pedidosCache.find(x=>x.venda_id===v.id); // o mais recente
-  let h=p?situacaoPedidoHTML(p):'';
+  const pb=pedidosCache.find(x=>x.venda_id===v.id && x.tipo==='boleto'); // pedido do boleto
+  const p=pedidosCache.find(x=>x.venda_id===v.id && x.tipo!=='boleto'); // o mais recente (cancelar/alterar)
+  let h=(pb?situacaoPedidoHTML(pb):'')+(p?situacaoPedidoHTML(p):'');
   if(v.status!=='cancelado' && vendaEntregueV(v)){
     h+='<div style="margin-top:8px;font-size:11.5px;color:var(--sub);font-weight:600">🔒 Venda entregue: não pode mais ser alterada nem cancelada.</div>';
   } else if(v.status!=='cancelado' && !(p&&p.status==='pendente')){
@@ -775,7 +857,7 @@ function renderPedBox(){
   const limite=Date.now()-7*864e5;
   const lista=pedidosCache.filter(p=>p.status==='pendente' || (p.decidido_em && new Date(p.decidido_em).getTime()>=limite)).slice(0,6);
   if(!lista.length){ box.innerHTML=''; return; }
-  box.innerHTML=`<div class="ca" style="margin-bottom:14px"><b style="display:block;margin-bottom:8px">📨 Meus pedidos de cancelamento/alteração</b>${lista.map(p=>{
+  box.innerHTML=`<div class="ca" style="margin-bottom:14px"><b style="display:block;margin-bottom:8px">📨 Meus pedidos ao administrador</b>${lista.map(p=>{
     const st=p.status==='pendente'?['⏳ aguardando','#92400E']:p.status==='aprovada'?['✔ autorizado','#166534']:['✖ recusado','#B91C1C'];
     return `<div onclick="ir('mv')" style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:6px 0;border-top:1px solid var(--borda);cursor:pointer"><span>${NOME_PED[p.tipo]} · venda #${p.venda_id}${p.status==='recusada'&&p.resposta?'<div style="color:var(--sub);font-size:11.5px">'+escV(p.resposta)+'</div>':''}</span><b style="color:${st[1]};white-space:nowrap">${st[0]}</b></div>`;
   }).join('')}</div>`;
@@ -951,25 +1033,10 @@ function calcT(){
   const restanteEl=document.getElementById('vvalor1restante');
   if(restanteEl) restanteEl.textContent=fR(valor1);
 
-  const pgto=document.getElementById('vp')?.value||'';
-  const bandeira=document.getElementById('vband')?.value||'';
-  const parcelas=document.getElementById('vparc')?.value||'1';
-  const usaMaq=['Pix Maquininha','Cartão Débito','Cartão Crédito','Parcelado','Link de Pagamento'].includes(pgto);
-  const resumo=document.getElementById('resumotaxa');
-  if(usaMaq && valor1>0 && (bandeira||pgto==='Pix Maquininha'||pgto==='Link de Pagamento')){
-    const taxaPct=getTaxaPct(pgto, pgto==='Pix Maquininha'?'pix':pgto==='Link de Pagamento'?'link':bandeira, parcelas);
-    const taxaValor=valor1*(taxaPct/100), liquido=valor1-taxaValor;
-    resumo.style.display='block';
-    document.getElementById('txpct').textContent=taxaPct.toFixed(2).replace('.',',')+'%';
-    document.getElementById('txval').textContent='-'+fR(taxaValor);
-    document.getElementById('txliq').textContent=fR(liquido);
-  } else resumo.style.display='none';
-}
-function calcTaxaMaq2(){
-  const pgto=document.getElementById('vp2').value;
-  const bandeira=document.getElementById('vband2').value;
-  popularParcelas(pgto, bandeira, document.getElementById('vparc2'));
-  calcT();
+  // quanto da venda vai no boleto (forma 1 ou forma 2)
+  const pgtoCalc=document.getElementById('vp')?.value||'';
+  const pgto2Calc=dividir?(document.getElementById('vp2')?.value||''):'';
+  Boletos.atualizar(pgtoCalc==='Boleto'?valor1:(pgto2Calc==='Boleto'?valor2:0));
 }
 function rI(){
   document.getElementById('il').innerHTML=it.map((i,idx)=>`<div style="display:grid;grid-template-columns:1fr 50px 70px 30px;gap:6px;margin-bottom:8px;align-items:start">
@@ -1020,25 +1087,30 @@ async function reg(){
   const descValor=descModo==='%'?subtotal*(descRaw/100):descRaw;
   const total=Math.max(0,subtotal-descValor);
   const pgto=document.getElementById('vp').value;
-  const bandeira=document.getElementById('vband')?.value||'';
-  const parcelas=document.getElementById('vparc')?.value||'';
   const dividir=document.getElementById('vdividir')?.checked;
   const valor2Raw=dividir?Number(document.getElementById('vvalor2')?.value||0):0;
   const valor2=Math.min(Math.max(0,valor2Raw),total);
   const valor1=total-valor2;
-  const usaMaq=['Pix Maquininha','Cartão Débito','Cartão Crédito','Parcelado','Link de Pagamento'].includes(pgto);
-  const taxaPct=usaMaq?getTaxaPct(pgto, pgto==='Pix Maquininha'?'pix':pgto==='Link de Pagamento'?'link':bandeira, parcelas):0;
+  const parcelas=FORMAS_PARC.includes(pgto)?(document.getElementById('vparc')?.value||'1'):'1';
+  const usaMaq=FORMAS_MAQ.includes(pgto);
+  const tx1=taxaDaForma(pgto,'',parcelas); // sem bandeira: taxa estimada (o entregador informa a bandeira real depois)
+  const taxaPct=usaMaq?tx1.pct:0;
   const taxaValor=valor1*(taxaPct/100);
-  let pgto2='', bandeira2='', parcelas2='', taxaPct2=0, taxaValor2=0;
+  let pgto2='', parcelas2='', taxaPct2=0, taxaValor2=0, est2=false;
   if(dividir && valor2>0){
     pgto2=document.getElementById('vp2').value;
-    bandeira2=document.getElementById('vband2')?.value||'';
-    parcelas2=document.getElementById('vparc2')?.value||'';
-    const usaMaq2=['Pix Maquininha','Cartão Débito','Cartão Crédito','Parcelado','Link de Pagamento'].includes(pgto2);
-    taxaPct2=usaMaq2?getTaxaPct(pgto2, pgto2==='Pix Maquininha'?'pix':pgto2==='Link de Pagamento'?'link':bandeira2, parcelas2):0;
+    const usaMaq2=FORMAS_MAQ.includes(pgto2);
+    parcelas2=FORMAS_PARC.includes(pgto2)?(document.getElementById('vparc2')?.value||'1'):'1';
+    const tx2=taxaDaForma(pgto2,'',parcelas2);
+    taxaPct2=usaMaq2?tx2.pct:0; est2=usaMaq2&&tx2.est;
     taxaValor2=valor2*(taxaPct2/100);
-    bandeira2=usaMaq2?bandeira2:''; parcelas2=usaMaq2?parcelas2:'';
+    if(!usaMaq2) parcelas2='';
   }
+  const liberaBtn=()=>{ btn.textContent='Registrar Venda'; btn.disabled=false; };
+  if(pgto==='Boleto' && pgto2==='Boleto'){ liberaBtn(); return alert('Escolha Boleto em apenas uma das formas de pagamento.'); }
+  const erroBol=Boletos.validar();
+  if(erroBol){ liberaBtn(); return alert(erroBol); }
+  const boletos=Boletos.dados();
   const valorLiquido=(valor1-taxaValor)+(valor2-taxaValor2);
   const previsaoISO=document.getElementById('vpr').value||null;
   const endRua=document.getElementById('vrua').value, endNum=document.getElementById('vnum').value;
@@ -1047,9 +1119,10 @@ async function reg(){
     cliente:c, tel:document.getElementById('vtel').value, cpf:document.getElementById('vcpf').value,
     end_rua:endRua, end_num:endNum, end_cidade:endCidade, end_estado:endEstado,
     itens:its, subtotal, desconto:descValor, desconto_raw:descRaw, desconto_modo:descModo,
-    total, pgto, bandeira:usaMaq?bandeira:'', parcelas:usaMaq?String(parcelas):null,
-    taxa_pct:usaMaq?taxaPct:0, taxa_valor:usaMaq?taxaValor:0, valor_liquido:valorLiquido,
-    pgto2:(dividir&&valor2>0)?pgto2:'', bandeira2, parcelas2, taxa_pct2:taxaPct2, taxa_valor2:taxaValor2, valor2:(dividir?valor2:0),
+    total, pgto, bandeira:'', parcelas:usaMaq?String(parcelas):null,
+    taxa_pct:usaMaq?taxaPct:0, taxa_valor:usaMaq?taxaValor:0, valor_liquido:valorLiquido, taxa_estimada:usaMaq&&tx1.est,
+    pgto2:(dividir&&valor2>0)?pgto2:'', bandeira2:'', parcelas2, taxa_pct2:taxaPct2, taxa_valor2:taxaValor2, taxa_estimada2:est2, valor2:(dividir?valor2:0),
+    boletos, boleto_autorizacao:boletos.length?'pendente':null,
     pgto_recebido:'nao', vendedora_id:vid||null, perfil_vendedora_id:pid,
     status:'pendente', previsao_iso:previsaoISO, obs:document.getElementById('vo').value,
     data_venda:hojeISO()
@@ -1076,6 +1149,7 @@ async function reg(){
   document.getElementById('vdividir').checked=false;
   document.getElementById('blocomaq2').style.display='none';
   document.getElementById('vparc').value='1'; document.getElementById('vparc2').value='1'; // proxima venda comeca em 1x
+  Boletos.limpar(); onPgtoChange();
   ir('i');
   await gerarPedidoPDF(data, its);
 }
@@ -1130,6 +1204,10 @@ async function gerarPedidoPDF(venda, its){
   doc.setFontSize(10); doc.setFont('helvetica','normal'); doc.setTextColor(90,106,138);
   const pgtoTxt = [venda.pgto, venda.pgto2].filter(Boolean).join(' + ');
   doc.text('Forma de pagamento: '+pgtoTxt, 14, y); y+=6;
+  if(venda.boletos&&venda.boletos.length){
+    const tb='Boletos: '+venda.boletos.map((b,i)=>(i+1)+') '+Boletos.dataBR(b.data)+' '+Boletos.R(b.valor)).join('   ');
+    const ls=doc.splitTextToSize(tb, W-28); doc.text(ls, 14, y); y+=ls.length*5+1;
+  }
   if(venda.obs){ doc.text('Observações: '+venda.obs, 14, y); y+=6; }
 
   const ySig = Math.max(y+30, 245);
