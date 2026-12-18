@@ -259,6 +259,7 @@
   body.consulta [onclick*="alternarAtivo"], body.consulta [onclick*="agendarEntrega"], body.consulta [onclick*="sincronizarPrazos"],
   body.consulta [onclick*="cancelarDataEntrega"], body.consulta [onclick*="confirmarDataEntrega"],
   body.admin #alerta-sidebar, body.admin #alerta-topbar, body.admin #btn-alerta-aba, body.admin [onclick*="abrirModalAcessos"], body.admin [onclick*="abrirModalEmpresa"] { display:none !important; }
+  body.consulta #aba-dashentregas select[onchange*="mudarEntregadorDash"], body.consulta #aba-dashentregas input[type=checkbox], body.consulta #aba-dashentregas [onclick*="atribuir"], body.consulta #aba-dashentregas [onclick*="marcarTodas"], body.consulta #de-barra { display:none !important; }
   body.consulta #alerta-sidebar, body.consulta #alerta-topbar, body.consulta #btn-alerta-aba, body.consulta .so-master { display:none !important; }
   body.consulta select[onchange*="mudar"] { pointer-events:none; appearance:none; -webkit-appearance:none; border-color:transparent !important; background:transparent !important; font-weight:700; }
 </style>
@@ -314,10 +315,16 @@
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
       Autorizações <span id="badge-autoriz" style="display:none;margin-left:6px;min-width:18px;text-align:center;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:800;color:#fff;background:#DC2626"></span>
     </button>
-    <button onclick="irAba('entregas')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-      Entregas
-    </button>
+    <div class="nav-grupo" id="grupo-logistica">
+      <button class="nav-grupo-btn" onclick="toggleGrupo('logistica')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+        Logística<span id="badge-grupo-logistica" class="badge-grupo" style="display:none;margin-left:6px;min-width:18px;text-align:center;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:800;color:#fff;background:#DC2626"></span><span class="nav-seta">▸</span>
+      </button>
+      <div class="nav-sub">
+      <button onclick="irAba('dashentregas')">Dashboard de Entregas <span id="badge-dashentregas" style="display:none;margin-left:6px;min-width:18px;text-align:center;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:800;color:#fff;background:#DC2626"></span></button>
+      <button onclick="irAba('entregas')">Entregas </button>
+      </div>
+    </div>
     <div class="nav-grupo" id="grupo-producao">
       <button class="nav-grupo-btn" onclick="toggleGrupo('producao')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="M5 20V9l5 3V9l5 3V5h4v15"/></svg>
@@ -633,6 +640,22 @@
   </div>
 
   <!-- ENTREGAS -->
+  <div id="aba-dashentregas" class="aba">
+    <div class="avisos-entregador"></div>
+    <div class="toolbar" style="margin-bottom:14px">
+      <select id="de-periodo" onchange="renderDashEntregas()">
+        <option value="hoje">Hoje</option>
+        <option value="amanha">Amanhã</option>
+        <option value="7dias">Próximos 7 dias</option>
+        <option value="semana">Esta semana</option>
+        <option value="mes">Este mês</option>
+      </select>
+      <button class="btn btn-ghost" onclick="recarregarEntregasDash()">↻ Atualizar</button>
+      <span id="de-atualizado" style="font-size:12px;color:var(--sub)"></span>
+    </div>
+    <div id="de-conteudo"></div>
+  </div>
+
   <div id="aba-entregas" class="aba">
     <div class="avisos-entregador"></div>
     <div class="toolbar">
@@ -1963,7 +1986,7 @@ async function renderDashProducao(atualizar){
 }
 
 // ─── SIDEBAR / NAVEGAÇÃO ──────────────────────────────────────────────────────
-const NOMES_ABAS = { producao:'Dashboard de Produção', autorizacoes:'Autorizações', dashboard:'Dashboard', dashvendas:'Dashboard de Vendas', vendas:'Vendas', entregas:'Entregas', posvenda:'Pós-venda', funcionarios:'Funcionários', campanhas:'Campanhas', produtos:'Produtos', materias:'Matérias-Primas', fornecedores:'Fornecedores', alertas:'Alertas', exportar:'Exportar PDF', backup:'Backup' };
+const NOMES_ABAS = { producao:'Dashboard de Produção', autorizacoes:'Autorizações', dashboard:'Dashboard', dashvendas:'Dashboard de Vendas', vendas:'Vendas', entregas:'Entregas', dashentregas:'Dashboard de Entregas', posvenda:'Pós-venda', funcionarios:'Funcionários', campanhas:'Campanhas', produtos:'Produtos', materias:'Matérias-Primas', fornecedores:'Fornecedores', alertas:'Alertas', exportar:'Exportar PDF', backup:'Backup' };
 function abrirSidebar(){ document.getElementById('sidebar').classList.add('open'); document.getElementById('sidebar-overlay').classList.add('show'); }
 function fecharSidebar(){ document.getElementById('sidebar').classList.remove('open'); document.getElementById('sidebar-overlay').classList.remove('show'); }
 function toggleGrupo(id){ const g=document.getElementById('grupo-'+id); if(g) g.classList.toggle('aberto'); }
@@ -1980,6 +2003,7 @@ function irAba(id){
   if(id==='vendas') renderVendas();
   if(id==='dashvendas') renderDashVendas();
   if(id==='autorizacoes'){ renderAutorizacoes(); buscarSolicitacoes(); }
+  if(id==='dashentregas'){ renderDashEntregas(); }
   if(id==='entregas'){ renderEntregas(); renderCalendario(); buscarProducao(); }
   if(id==='producao') renderDashProducao(true);
   if(id==='produtos') renderProd();
@@ -4419,6 +4443,143 @@ function agendarEntregaDaVenda(vid){
   document.getElementById('modal-entrega').classList.add('open');
 }
 
+// ─── DASHBOARD DE ENTREGAS (Logistica) ────────────────────────────────────────
+const ENT_ABERTA=['agendado','reagendado','em_rota'];
+let selDashEnt=new Set();
+function semEntregadorAbertas(){ return entregas.filter(e=>entregaVisivel(e)&&!e.entregadorId&&ENT_ABERTA.includes(e.status)); }
+function atualizarBadgeLogistica(){
+  const hoje=hojeISO();
+  const n=semEntregadorAbertas().filter(e=>(e.dataISO||'')>=hoje).length;
+  ['badge-grupo-logistica','badge-dashentregas'].forEach(id=>{ const b=document.getElementById(id); if(b){ b.style.display=n?'inline-block':'none'; b.textContent=n; } });
+}
+function periodoDashEntregas(){
+  const sel=document.getElementById('de-periodo')?.value||'hoje';
+  const hoje=hojeISO(); const base=new Date(hoje+'T12:00:00');
+  const add=(d,n)=>{ const x=new Date(d); x.setDate(x.getDate()+n); return x; };
+  if(sel==='amanha'){ const a=isoLocal(add(base,1)); return {de:a,ate:a,rot:'amanhã'}; }
+  if(sel==='7dias') return {de:hoje,ate:isoLocal(add(base,6)),rot:'próximos 7 dias'};
+  if(sel==='semana'){ const dow=base.getDay(); const seg=add(base,dow===0?-6:1-dow); return {de:isoLocal(seg),ate:isoLocal(add(seg,6)),rot:'esta semana'}; }
+  if(sel==='mes'){ const ini=new Date(base.getFullYear(),base.getMonth(),1,12), fim=new Date(base.getFullYear(),base.getMonth()+1,0,12); return {de:isoLocal(ini),ate:isoLocal(fim),rot:'este mês'}; }
+  return {de:hoje,ate:hoje,rot:'hoje'};
+}
+const COR_STATUS_ENT={agendado:'badge-azul',em_rota:'badge-am',entregue:'badge-verde',reagendado:'badge-vm'};
+function chipStatusEnt(e){ return badge(LBL_STATUS_ENTREGA[e.status]||e.status, COR_STATUS_ENT[e.status]||'badge-cinza'); }
+function cidadeCurta(e){
+  const t=String(e.end||''); const p=t.split(',').map(x=>x.trim()).filter(Boolean);
+  return p.length>=2?p.slice(-2).join(', '):t;
+}
+function tagPosVenda(e){ return e.tipo==='posvenda'?badge('🔧 Pós-venda'+(e.etapa==='retirada'?' · retirada':e.etapa==='devolucao'?' · devolução':''),'badge-azul'):''; }
+function linhaSemEntregador(e,hoje){
+  const atras=(e.dataISO||'')<hoje;
+  return '<tr'+(atras?' style="background:#FEF2F2"':'')+'>'
+    +'<td><input type="checkbox" '+(selDashEnt.has(e.id)?'checked ':'')+'onchange="toggleSelDashEnt('+e.id+')"></td>'
+    +'<td><b>'+escH(e.data)+'</b>'+(atras?'<div style="font-size:10.5px;color:#B91C1C;font-weight:700">atrasada</div>':'')+'</td>'
+    +'<td>'+badge(escH(e.periodo),'badge-cinza')+'</td>'
+    +'<td><b>'+escH(e.cliente)+'</b> '+tagPosVenda(e)+(e.vendaId?'<div style="font-size:11px;color:var(--sub)">venda #'+e.vendaId+'</div>':'')+'</td>'
+    +'<td style="font-size:12px;color:var(--sub);max-width:190px">'+escH(cidadeCurta(e)||'—')+'</td>'
+    +'<td style="font-size:12px;color:var(--sub);max-width:200px">'+escH(e.itens||'—')+'</td>'
+    +'<td>'+chipStatusEnt(e)+'</td>'
+    +'<td><select onchange="mudarEntregadorDash('+e.id+',this.value)" style="border:1.5px solid var(--borda);border-radius:6px;padding:4px 8px;font-size:12px;background:#fff"><option value="">— atribuir a —</option>'+entregadores.map(x=>'<option value="'+x.id+'">'+escH(x.nome)+'</option>').join('')+'</select></td></tr>';
+}
+function tabelaSemEntregador(lista,hoje){
+  return '<div class="tbl-wrap"><table><thead><tr><th style="width:28px"></th><th>Data</th><th>Período</th><th>Cliente</th><th>Local</th><th>Itens</th><th>Status</th><th>Atribuir</th></tr></thead><tbody>'
+    +lista.map(e=>linhaSemEntregador(e,hoje)).join('')+'</tbody></table></div>';
+}
+function toggleSelDashEnt(id){ if(selDashEnt.has(id)) selDashEnt.delete(id); else selDashEnt.add(id); atualizarBarraDashEnt(); }
+function marcarTodasDashEnt(ids,marcar){ ids.forEach(i=>{ if(marcar) selDashEnt.add(i); else selDashEnt.delete(i); }); renderDashEntregas(); }
+function atualizarBarraDashEnt(){
+  const b=document.getElementById('de-barra'); if(!b) return;
+  const n=selDashEnt.size; b.style.display=n?'flex':'none';
+  const t=document.getElementById('de-barra-n'); if(t) t.textContent=n+' selecionada(s)';
+}
+async function gravarEntregadorEntregas(ids,entId){
+  const {error}=await sb.from('entregas').update({entregador_id:entId}).in('id',ids);
+  if(error){ alert('Erro ao atribuir o entregador: '+error.message); return false; }
+  entregas=entregas.map(e=>ids.includes(e.id)?{...e,entregadorId:entId}:e);
+  ids.forEach(i=>selDashEnt.delete(i));
+  return true;
+}
+async function mudarEntregadorDash(id,valor){
+  if(!valor) return;
+  if(await gravarEntregadorEntregas([id],Number(valor))) renderEntregas();
+}
+async function atribuirSelecionadasDash(){
+  const v=document.getElementById('de-barra-ent').value;
+  if(!v){ alert('Escolha o entregador na lista.'); return; }
+  const ids=[...selDashEnt]; if(!ids.length) return;
+  if(await gravarEntregadorEntregas(ids,Number(v))) renderEntregas();
+}
+async function recarregarEntregasDash(){
+  const btn=document.querySelector('#aba-dashentregas .toolbar button'); if(btn) btn.textContent='...';
+  try{
+    const en=await buscarTudo(()=>sb.from('entregas').select('*',{count:'exact'}).order('data_entrega',{ascending:false}));
+    if(en.data) entregas=en.data.map(entregaFromRow);
+    await buscarEventosEntrega();
+  }catch(e){}
+  if(btn) btn.textContent='↻ Atualizar';
+  renderEntregas();
+}
+function renderDashEntregas(){
+  atualizarBadgeLogistica();
+  const el=document.getElementById('de-conteudo'); if(!el) return;
+  const hoje=hojeISO(), per=periodoDashEntregas();
+  const vis=entregas.filter(entregaVisivel);
+  const doPeriodo=vis.filter(e=>(e.dataISO||'')>=per.de&&(e.dataISO||'')<=per.ate);
+  const cont=st=>doPeriodo.filter(e=>e.status===st).length;
+  const semTodas=semEntregadorAbertas();
+  const semFuturas=semTodas.filter(e=>(e.dataISO||'')>=hoje).sort((a,b)=>(a.dataISO||'').localeCompare(b.dataISO||'')||String(a.periodo).localeCompare(String(b.periodo)));
+  const semAtras=semTodas.filter(e=>(e.dataISO||'')<hoje).sort((a,b)=>(b.dataISO||'').localeCompare(a.dataISO||''));
+  const semNoPeriodo=semFuturas.filter(e=>e.dataISO>=per.de&&e.dataISO<=per.ate).length;
+  // 1) aviso principal
+  const aviso=semFuturas.length
+    ?'<div style="background:#FEF2F2;border:1.5px solid #FECACA;color:#991B1B;border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:14px"><b>⚠ '+semFuturas.length+' entrega(s) ainda sem entregador</b> (de hoje em diante)'+(semNoPeriodo?' · <b>'+semNoPeriodo+'</b> delas em '+per.rot:'')+'. Atribua abaixo.</div>'
+    :'<div style="background:#F0FDF4;border:1.5px solid #BBF7D0;color:#166534;border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:14px"><b>✔ Todas as entregas de hoje em diante têm entregador.</b></div>';
+  // 2) KPIs do periodo
+  const kpis=[
+    {l:'Entregas em '+per.rot,v:doPeriodo.length,s:'no período',cor:'#1E4D8C'},
+    {l:'A fazer',v:cont('agendado'),s:'agendadas',cor:'#3B82F6'},
+    {l:'Em rota',v:cont('em_rota'),s:'na rua agora',cor:'#EA580C'},
+    {l:'Entregues',v:cont('entregue'),s:doPeriodo.length?Math.round(cont('entregue')/doPeriodo.length*100)+'% do período':'—',cor:'#1A7A4A'},
+    {l:'Reagendadas',v:cont('reagendado'),s:'não entregues, a remarcar',cor:'#B45309'},
+    {l:'Sem entregador',v:semNoPeriodo,s:'neste período',cor:semNoPeriodo?'#B91C1C':'#22A05B'}
+  ].map(k=>'<div class="kpi" style="border-left:5px solid '+k.cor+'"><div class="kpi-label">'+k.l+'</div><div class="kpi-valor">'+k.v+'</div><div class="kpi-sub">'+k.s+'</div></div>').join('');
+  // 3) sem entregador
+  const idsF=semFuturas.map(e=>e.id);
+  const secSem='<div class="card" style="margin-bottom:14px'+(semFuturas.length?';border:1.5px solid #FECACA':'')+'">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><div style="font-weight:800;font-size:14px">⚠ Entregas sem entregador ('+semFuturas.length+')</div>'
+    +(semFuturas.length?'<div style="display:flex;gap:6px"><button class="btn btn-sm btn-ghost" onclick="marcarTodasDashEnt(['+idsF.join(',')+'],true)">Marcar todas</button><button class="btn btn-sm btn-ghost" onclick="marcarTodasDashEnt(['+idsF.join(',')+'],false)">Desmarcar</button></div>':'')+'</div>'
+    +'<div id="de-barra" style="display:'+(selDashEnt.size?'flex':'none')+';position:sticky;top:0;z-index:20;background:#1A2540;color:#fff;border-radius:10px;padding:8px 12px;margin-bottom:10px;gap:10px;align-items:center;flex-wrap:wrap"><b id="de-barra-n">'+selDashEnt.size+' selecionada(s)</b>'
+    +'<select id="de-barra-ent" style="border:none;border-radius:8px;padding:6px 8px;font-size:12.5px;color:#1A2540"><option value="">— Entregador —</option>'+entregadores.map(x=>'<option value="'+x.id+'">'+escH(x.nome)+'</option>').join('')+'</select>'
+    +'<button class="btn btn-sm btn-success" onclick="atribuirSelecionadasDash()">Atribuir</button></div>'
+    +(semFuturas.length?tabelaSemEntregador(semFuturas,hoje):'<div style="color:var(--sub);font-size:13px">Nenhuma. Tudo atribuído. 🎉</div>')
+    +(semAtras.length?'<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:#B91C1C">Atrasadas sem entregador e sem baixa ('+semAtras.length+') — data já passou</summary><div style="font-size:12px;color:var(--sub);margin:6px 0">Provavelmente entregas antigas que ficaram sem baixa. Dê baixa em Entregas (status) ou atribua aqui.</div>'+tabelaSemEntregador(semAtras.slice(0,80),hoje)+(semAtras.length>80?'<div style="font-size:12px;color:var(--sub)">Mostrando as 80 mais recentes.</div>':'')+'</details>':'')
+    +'</div>';
+  // 4) por entregador
+  const grupos=new Map();
+  doPeriodo.filter(e=>e.entregadorId).forEach(e=>{ if(!grupos.has(e.entregadorId)) grupos.set(e.entregadorId,[]); grupos.get(e.entregadorId).push(e); });
+  const ordemSt={em_rota:0,agendado:1,reagendado:2,entregue:3};
+  const cartoes=[...grupos.entries()].sort((a,b)=>b[1].length-a[1].length).map(([id,lista])=>{
+    const ent=entregadores.find(x=>x.id==id), n=lista.length, ok=lista.filter(e=>e.status==='entregue').length;
+    const pct=n?Math.round(ok/n*100):0;
+    const linhas=lista.sort((a,b)=>(a.dataISO||'').localeCompare(b.dataISO||'')||(ordemSt[a.status]??9)-(ordemSt[b.status]??9)||String(a.periodo).localeCompare(String(b.periodo)))
+      .map(e=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--borda);padding:6px 0;font-size:12.5px"><div style="min-width:0"><b>'+escH(e.cliente)+'</b> '+tagPosVenda(e)+'<div style="font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+escH(e.data.slice(0,5))+' · '+escH(e.periodo)+(e.vendaId?' · #'+e.vendaId:'')+' · '+escH(cidadeCurta(e))+'</div></div><div style="flex-shrink:0">'+chipStatusEnt(e)+'</div></div>').join('');
+    return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><div style="font-weight:800;font-size:14px">🚚 '+escH(ent?ent.nome:'Entregador #'+id)+'</div><div style="font-size:12px;color:var(--sub)">'+ok+' de '+n+' entregues</div></div>'
+      +'<div style="height:7px;background:#E5E7EB;border-radius:6px;margin:8px 0 6px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#22A05B"></div></div>'
+      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px">'+['agendado','em_rota','reagendado','entregue'].map(st=>{ const c=lista.filter(e=>e.status===st).length; return c?badge(c+' '+(LBL_STATUS_ENTREGA[st]||st).toLowerCase(),COR_STATUS_ENT[st]):''; }).join('')+'</div>'
+      +'<div style="max-height:260px;overflow-y:auto">'+linhas+'</div></div>';
+  }).join('');
+  const secEnt='<div style="font-weight:800;font-size:14px;margin:4px 0 10px">Andamento por entregador — '+per.rot+'</div>'
+    +(cartoes?'<div class="grid2" style="align-items:start;margin-bottom:14px">'+cartoes+'</div>':'<div class="card" style="color:var(--sub);font-size:13px;margin-bottom:14px">Nenhuma entrega atribuída a entregador neste período.</div>');
+  // 5) atrasadas (ja com entregador, sem baixa)
+  const atrasComEnt=vis.filter(e=>e.entregadorId&&ENT_ABERTA.includes(e.status)&&(e.dataISO||'')<hoje).sort((a,b)=>(b.dataISO||'').localeCompare(a.dataISO||''));
+  const secAtras=atrasComEnt.length?'<div class="card" style="margin-bottom:14px"><div style="font-weight:800;font-size:14px;margin-bottom:8px">⏰ Atribuídas e atrasadas, sem baixa ('+atrasComEnt.length+')</div>'
+    +'<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Cliente</th><th>Entregador</th><th>Status</th></tr></thead><tbody>'
+    +atrasComEnt.slice(0,40).map(e=>{ const ent=entregadores.find(x=>x.id==e.entregadorId); return '<tr><td><b>'+escH(e.data)+'</b></td><td>'+escH(e.cliente)+' '+tagPosVenda(e)+'</td><td>'+escH(ent?ent.nome:'—')+'</td><td>'+chipStatusEnt(e)+'</td></tr>'; }).join('')
+    +'</tbody></table></div>'+(atrasComEnt.length>40?'<div style="font-size:12px;color:var(--sub)">Mostrando as 40 mais recentes.</div>':'')+'</div>':'';
+  el.innerHTML=aviso+'<div class="kpi-grid">'+kpis+'</div>'+secSem+secEnt+secAtras;
+  const at=document.getElementById('de-atualizado'); if(at) at.textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+}
+
 // ─── ENTREGAS ─────────────────────────────────────────────────────────────────
 function renderMetricasEntregas(){
   const el=document.getElementById('kpi-entregas'); if(!el) return;
@@ -4494,6 +4655,7 @@ function bateNumeroVenda(busca, vendaId){
 }
 function renderEntregas(){
   renderMetricasEntregas();
+  if(document.getElementById('aba-dashentregas')?.classList.contains('ativo')) renderDashEntregas(); else atualizarBadgeLogistica();
   const busca=(document.getElementById('busca-entrega')?.value||'').toLowerCase();
   const filtroSt=document.getElementById('filtro-entrega-status')?.value||'todos';
   const filtroEnt=document.getElementById('filtro-entrega-entregador')?.value||'todos';
@@ -5965,7 +6127,7 @@ async function buscarEventosEntrega(){
         if(!en.error&&en.data){ const ids=en.data.map(x=>x.id); entregas=entregas.filter(x=>!ids.includes(x.id)).concat(en.data.map(entregaFromRow)); }
       }
       const ab=id=>document.getElementById('aba-'+id)?.classList.contains('ativo');
-      if(ab('entregas')){ renderEntregas(); renderCalendario(); }
+      if(ab('entregas')||ab('dashentregas')){ renderEntregas(); renderCalendario(); }
       if(ab('vendas')) renderVendas();
       if(ab('dashvendas')||ab('dashboard')) { try{ renderDash(); }catch(e){} }
       if(ab('posvenda')&&typeof renderPosVendas==='function'){ try{ renderPosVendas(); }catch(e){} }
@@ -6263,7 +6425,7 @@ function aplicarModoAdmin(){
   });
 }
 let modoConsulta = false;
-const ABAS_CONSULTA = ['dashvendas','vendas','entregas','posvenda','campanhas','exportar'];
+const ABAS_CONSULTA = ['dashvendas','vendas','dashentregas','entregas','posvenda','campanhas','exportar'];
 const PDFS_CONSULTA = ['vendas','estoque','campanhas'];
 function aplicarModoConsulta(){
   document.body.classList.add('consulta');
@@ -6297,7 +6459,7 @@ async function iniciarApp(){
   renderDash();
   popularItens();
   renderCalendario();
-  atualizarAvisosPosVenda();
+  atualizarAvisosPosVenda(); atualizarBadgeLogistica();
   if(modoConsulta) irAba('dashvendas');
   else { if(modoAdmin) irAba('dashvendas'); await buscarSolicitacoes(); iniciarVigiaSolicitacoes(); await buscarEventosEntrega(); iniciarVigiaEntregador(); }
 }
