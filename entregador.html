@@ -265,7 +265,7 @@ function render(){
   const nOk=ordenada.filter(e=>e.status==='entregue').length;
   document.getElementById('resumo').innerHTML='<span>🚚 '+nAbertas+' para fazer</span><span>✔ '+nOk+' entregue(s)</span><span>'+ordenada.length+' no total</span>';
   const corpo=document.getElementById('corpo');
-  if(!ordenada.length){ corpo.innerHTML='<div class="vazio">'+(modoAtrasadas?'Nenhuma entrega atrasada.':'Nenhuma entrega neste dia.')+'</div>'; return; }
+  if(!ordenada.length){ corpo.innerHTML='<div class="vazio">'+(modoAtrasadas?'Nenhuma entrega atrasada.':'Nenhuma entrega atribuída a você neste dia.')+'</div>'; return; }
   // abertas primeiro, entregues no fim
   const abertas=ordenada.filter(e=>e.status!=='entregue'), feitas=ordenada.filter(e=>e.status==='entregue');
   corpo.innerHTML=abertas.map(cartao).join('')+(feitas.length?'<div class="sec">Já entregues</div>'+feitas.map(cartao).join(''):'');
