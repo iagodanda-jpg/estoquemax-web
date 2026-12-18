@@ -742,11 +742,17 @@ function infoEntregaV(v, m){
   return {data:'', presumida:false};
 }
 // cidade, previsao de entrega e produtos da venda
+function descPgtoAlt(o){
+  if(!o) return '';
+  const f=(p,pc,b)=>p?(p+(pc&&String(pc)!=='1'&&['Cartão Crédito','Parcelado','Link de Pagamento'].includes(p)?' '+pc+'x':'')+(b?' '+b:'')):'';
+  return f(o.pgto,o.parcelas,o.bandeira)+(o.pgto2?' + '+f(o.pgto2,o.parcelas2,o.bandeira2)+(o.valor2?' ('+Boletos.R(Number(o.valor2))+')':''):'');
+}
 function detalhesVendaHTML(v){
   const cidade=[v.end_cidade,v.end_estado].filter(Boolean).join('/');
   const itens=(v.itens||[]).map(i=>`<div>${Number(i.qtd)||1}x ${escV(i.nome)}</div>`).join('');
   return `<div style="font-size:12px;color:var(--sub);margin-bottom:6px">📍 ${cidade?escV(cidade):'cidade não informada'}${v.previsao_iso?' · entrega '+new Date(v.previsao_iso+'T12:00:00').toLocaleDateString('pt-BR'):''}</div>
     ${itens?`<div style="font-size:12.5px;line-height:1.5;margin-bottom:6px;padding:6px 8px;background:var(--fundo);border-radius:8px">${itens}</div>`:''}
+    ${(v.pgto_alteracao&&v.pgto_alteracao.de)?`<div style="font-size:12px;line-height:1.5;margin-bottom:6px;padding:6px 8px;background:#FEF3C7;border-radius:8px"><b>⚠ Pagamento alterado na entrega</b><div>Combinado: ${escV(descPgtoAlt(v.pgto_alteracao.de))}</div><div>Na entrega: ${escV(descPgtoAlt(v.pgto_alteracao.para))}</div></div>`:''}
     ${(v.boletos&&v.boletos.length)?`<div style="font-size:12px;line-height:1.5;margin-bottom:6px;padding:6px 8px;background:#FFFBEB;border-radius:8px"><b>🧾 Boletos</b>${Boletos.linhas(v.boletos).map(l=>'<div>'+l+'</div>').join('')}</div>`:''}`;
 }
 function dataVendaBR(v){ return v.data_venda ? new Date(String(v.data_venda).slice(0,10)+'T12:00:00').toLocaleDateString('pt-BR') : new Date(v.criado_em).toLocaleDateString('pt-BR'); }

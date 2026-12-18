@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>EstoqueMax Entregador</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{ --azul:#1E4D8C; --verde:#1A7A4A; --vm:#B91C1C; --am:#B45309; --fundo:#F0F4F8; --borda:#D1D9E6; --txt:#1A2540; --sub:#5A6A8A; }
+  body{font-family:'Segoe UI',Arial,sans-serif;background:var(--fundo);font-size:15px;color:var(--txt)}
+  .tp{background:var(--azul);height:54px;display:flex;align-items:center;gap:10px;padding:0 14px;position:sticky;top:0;z-index:100}
+  .tp h1{color:#fff;font-size:17px;font-weight:800;flex:1}
+  .tp button{background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:700;cursor:pointer}
+  main{padding:12px 12px 60px;max-width:760px;margin:0 auto}
+  .dia{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+  .dia button{background:#fff;border:1.5px solid var(--borda);border-radius:10px;padding:10px 14px;font-size:15px;font-weight:800;cursor:pointer;color:var(--txt)}
+  .dia .rot{flex:1;text-align:center;font-weight:800;font-size:15px;background:#fff;border:1.5px solid var(--borda);border-radius:10px;padding:10px 6px}
+  .resumo{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+  .resumo span{background:#fff;border:1.5px solid var(--borda);border-radius:20px;padding:5px 12px;font-size:12.5px;font-weight:800;color:var(--sub)}
+  .aviso-atraso{background:#FEE2E2;border:1.5px solid #FECACA;color:#991B1B;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:700;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .aviso-atraso button{background:#991B1B;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+  .card{background:#fff;border:1.5px solid var(--borda);border-left-width:6px;border-radius:12px;padding:12px;margin-bottom:12px}
+  .card.s-ag{border-left-color:#3B82F6} .card.s-rota{border-left-color:#EA580C;background:#FFFBF5} .card.s-ok{border-left-color:#16A34A;opacity:.85} .card.s-re{border-left-color:#9CA3AF}
+  .topo{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .topo b{font-size:16px}
+  .chip{border-radius:20px;padding:3px 10px;font-size:11.5px;font-weight:800;white-space:nowrap}
+  .c-ag{background:#DBEAFE;color:#1E40AF} .c-rota{background:#FFEDD5;color:#9A3412} .c-ok{background:#DCFCE7;color:#166534} .c-re{background:#F3F4F6;color:#4B5563}
+  .tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:10.5px;font-weight:800;text-transform:uppercase;background:#EDE9FE;color:#5B21B6;margin-left:4px;vertical-align:middle}
+  .linha{font-size:13.5px;margin-top:6px;color:var(--txt)}
+  .linha small{color:var(--sub)}
+  .contato{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .contato a{border:1.5px solid var(--borda);border-radius:9px;padding:7px 12px;font-size:13px;font-weight:700;color:var(--azul);text-decoration:none;background:#fff}
+  .obs{margin-top:8px;background:#FEF3C7;border:1.5px solid #FCD34D;color:#78350F;border-radius:8px;padding:7px 10px;font-size:13px;font-weight:700}
+  .pag{margin-top:10px;background:#F0FDF4;border:1.5px solid #BBF7D0;border-radius:10px;padding:9px 12px;font-size:13.5px}
+  .pag.pago{background:#DCFCE7} .pag.bol{background:#FFFBEB;border-color:#FDE68A}
+  .pag .val{font-size:20px;font-weight:800;color:var(--verde)}
+  .pag .alt{margin-top:6px;font-size:12px;color:#92400E;font-weight:700}
+  .acoes{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .acoes button{border:none;border-radius:10px;padding:13px 14px;font-size:14.5px;font-weight:800;cursor:pointer;flex:1;min-width:130px}
+  .b-rota{background:#EA580C;color:#fff} .b-ok{background:var(--verde);color:#fff}
+  .b-nao{background:#fff;color:#9A3412;border:1.5px solid #FB923C!important}
+  .b-can{background:#fff;color:var(--vm);border:1.5px solid #FCA5A5!important}
+  .b-vol{background:#fff;color:var(--sub);border:1.5px solid var(--borda)!important;flex:0 0 auto!important;min-width:0!important}
+  .feito{color:var(--verde);font-weight:800;font-size:13px;margin-top:8px}
+  .vazio{background:#fff;border:1.5px dashed var(--borda);border-radius:12px;padding:30px;text-align:center;color:var(--sub)}
+  .sec{font-size:12px;font-weight:800;color:var(--sub);text-transform:uppercase;letter-spacing:.5px;margin:14px 0 8px}
+  /* janela de baixo */
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:200}
+  .ov.abre{display:flex}
+  .fol{background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:560px;max-height:92vh;overflow-y:auto;padding:16px 16px 22px}
+  .fol h2{font-size:18px;margin-bottom:4px}
+  .fol .sub{font-size:13px;color:var(--sub);margin-bottom:12px}
+  .fi{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;text-align:left}
+  .fi label{font-size:11px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:.4px}
+  .fi input,.fi select,.fi textarea{border:1.5px solid var(--borda);border-radius:10px;padding:12px 13px;font-size:16px;outline:none;width:100%;background:#fff;font-family:inherit}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .bloco{border:1.5px solid var(--borda);border-radius:12px;padding:12px;margin-bottom:12px}
+  .bloco.b2{background:#F0FDF4;border-color:#BBF7D0}
+  .bt{border:none;border-radius:12px;padding:14px;font-size:16px;font-weight:800;cursor:pointer;width:100%;background:var(--verde);color:#fff}
+  .bt.sec2{background:#fff;color:var(--sub);border:1.5px solid var(--borda);margin-top:8px}
+  .bt.perigo{background:var(--vm)}
+  .bt:disabled{opacity:.6}
+  .opc{display:flex;align-items:center;gap:10px;border:1.5px solid var(--borda);border-radius:10px;padding:12px;margin-bottom:8px;font-size:15px;cursor:pointer}
+  .opc input{width:20px;height:20px}
+  .erro{background:#FEE2E2;border:1px solid #FECACA;border-radius:8px;padding:10px;font-size:13px;color:var(--vm);margin-bottom:12px;display:none}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1A2540;color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;font-weight:700;z-index:300;display:none;max-width:92%;text-align:center}
+  .lw{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--azul)}
+  .lb{background:#fff;border-radius:20px;padding:28px 24px;width:100%;max-width:380px;text-align:center}
+  .lb h1{font-size:24px;font-weight:800;color:var(--azul);margin-bottom:4px}
+  .er{background:#FEE2E2;border:1px solid #FECACA;border-radius:8px;padding:10px;font-size:13px;color:var(--vm);margin-bottom:12px;display:none;text-align:left}
+</style>
+</head>
+<body>
+
+<div id="ls">
+  <div class="lw"><div class="lb">
+    <h1>EstoqueMax</h1>
+    <p style="color:var(--sub);font-size:13px;margin-bottom:18px">Acesso Entregador</p>
+    <div class="er" id="le"></div>
+    <div class="fi"><label>Usuário</label><input id="em" type="text" placeholder="seu usuário" autocapitalize="none"></div>
+    <div class="fi"><label>Senha</label><input id="pw" type="password" placeholder="••••••••"></div>
+    <button class="bt" id="bl" style="background:var(--azul)" onclick="login()">Entrar</button>
+    <div style="text-align:center;margin-top:14px"><a href="/master" style="color:var(--sub);font-size:13px">Acesso Master</a> <span style="color:var(--sub)">&nbsp;·&nbsp;</span> <a href="/vendedoras" style="color:var(--sub);font-size:13px">Acesso Vendedoras</a></div>
+  </div></div>
+</div>
+
+<div id="as" style="display:none">
+  <div class="tp"><h1 id="titulo">Entregas</h1><button onclick="carregar(true)" id="btn-atual">↻ Atualizar</button><button onclick="logout()">Sair</button></div>
+  <main>
+    <div class="dia">
+      <button onclick="mudarDia(-1)">◀</button>
+      <div class="rot" id="rot-dia"></div>
+      <button onclick="mudarDia(1)">▶</button>
+      <button onclick="irHoje()">Hoje</button>
+    </div>
+    <div id="atrasadas"></div>
+    <div class="resumo" id="resumo"></div>
+    <div id="corpo"></div>
+    <div id="atualizado" style="text-align:center;font-size:11px;color:var(--sub);margin-top:10px"></div>
+  </main>
+</div>
+
+<div class="ov" id="ov"><div class="fol" id="fol"></div></div>
+<div id="toast"></div>
+
+<script>
+const SU='https://nuqnlzmmnrrodlalijrb.supabase.co';
+let sb, lista=[], atrasadas=[], dia='', modoAtrasadas=false, carregando=false, ajustando=false;
+
+function esc(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function usernameParaEmail(u){ return (u||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'') + '@estoquemax.internal'; }
+function isoLocal(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function hojeISO(){ return isoLocal(new Date()); }
+function dt(iso){ return new Date(String(iso).slice(0,10)+'T12:00:00'); }
+function somaDias(iso,n){ const d=dt(iso); d.setDate(d.getDate()+n); return isoLocal(d); }
+const DIAS=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+function fmtData(iso){ if(!iso) return 'sem data'; const d=dt(iso); return DIAS[d.getDay()]+' '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'); }
+function R$(n){ return (Number(n)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
+function toast(t){ const el=document.getElementById('toast'); el.textContent=t; el.style.display='block'; clearTimeout(window.__tt); window.__tt=setTimeout(()=>{ el.style.display='none'; },3800); }
+
+// taxa da maquininha (mesma tabela do Master): so para gravar o valor certo, o entregador nao ve taxa
+const TAXAS_STONE = {
+  mastercard: { debito:1.34, credito:{1:3.94,2:4.82,3:5.61,4:6.41,5:7.20,6:8.00,7:9.06,8:9.86,9:10.65,10:11.44,11:12.23,12:13.03} },
+  visa:       { debito:1.34, credito:{1:3.94,2:4.82,3:5.61,4:6.41,5:7.20,6:8.00,7:9.06,8:9.86,9:10.65,10:11.44,11:12.23,12:13.03} },
+  elo:        { debito:1.98, credito:{1:4.70,2:5.85,3:6.64,4:7.42,5:8.21,6:9.00,7:10.22,8:11.00,9:11.79,10:12.57,11:13.35,12:14.14} },
+  amex:       { debito:null, credito:{1:4.62,2:5.49,3:6.28,4:7.07,5:7.86,6:8.65,7:9.55,8:10.34,9:11.13,10:11.91,11:12.70,12:13.49} },
+  pix: 0.75,
+  link: {1:4.02,2:6.09,3:7.01,4:7.91,5:8.80,6:9.67,7:12.59,8:13.42,9:14.25,10:15.06,11:15.87,12:16.66}
+};
+const FORMAS_MAQ=['Pix Maquininha','Cartão Débito','Cartão Crédito','Parcelado','Link de Pagamento'];
+const FORMAS_PARC=['Cartão Crédito','Parcelado','Link de Pagamento'];
+const FORMAS_CARTAO=['Cartão Débito','Cartão Crédito','Parcelado'];
+function taxaPct(pgto, bandeira, parcelas){
+  if(pgto==='Pix Maquininha') return TAXAS_STONE.pix;
+  if(pgto==='Link de Pagamento') return TAXAS_STONE.link[Number(parcelas)||1]||0;
+  const t=TAXAS_STONE[bandeira]; if(!t) return 0;
+  if(pgto==='Cartão Débito') return t.debito||0;
+  return t.credito[Number(parcelas)||1]||0;
+}
+
+// ─── login ───
+async function login(){
+  const em=document.getElementById('em').value, pw=document.getElementById('pw').value, er=document.getElementById('le'), bl=document.getElementById('bl');
+  if(!em||!pw){ er.textContent='Informe usuário e senha.'; er.style.display='block'; return; }
+  er.style.display='none'; bl.textContent='Entrando...'; bl.disabled=true;
+  const {data,error}=await sb.auth.signInWithPassword({email:usernameParaEmail(em),password:pw});
+  if(error){ er.textContent='Usuário ou senha incorretos.'; er.style.display='block'; bl.textContent='Entrar'; bl.disabled=false; return; }
+  const {data:p}=await sb.from('perfis').select('role,nome').eq('id',data.user.id).single();
+  if(!p||!['entregador','master'].includes(p.role)){ er.textContent='Este acesso não é de entregador.'; er.style.display='block'; await sb.auth.signOut(); bl.textContent='Entrar'; bl.disabled=false; return; }
+  bl.textContent='Entrar'; bl.disabled=false;
+  entrar(p);
+}
+function entrar(p){
+  document.getElementById('titulo').textContent='Entregas'+(p&&p.nome?' · '+String(p.nome).split(' ')[0]:'');
+  document.getElementById('ls').style.display='none';
+  document.getElementById('as').style.display='block';
+  dia=hojeISO();
+  carregar(true);
+  setInterval(()=>{ if(!document.hidden && !document.getElementById('ov').classList.contains('abre')) carregar(false); }, 60000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden && !document.getElementById('ov').classList.contains('abre')) carregar(false); });
+}
+async function logout(){ await sb.auth.signOut(); location.reload(); }
+
+// ─── dados ───
+async function carregar(manual){
+  if(carregando) return; carregando=true;
+  const btn=document.getElementById('btn-atual'); if(manual) btn.textContent='...';
+  const hoje=hojeISO();
+  const [d1,d2]=await Promise.all([
+    sb.rpc('entregador_lista',{p_ini:dia,p_fim:dia}),
+    sb.rpc('entregador_lista',{p_ini:somaDias(hoje,-30),p_fim:somaDias(hoje,-1)})
+  ]);
+  carregando=false; btn.textContent='↻ Atualizar';
+  if(d1.error){ if(manual||!lista.length) document.getElementById('corpo').innerHTML='<div class="vazio">Não consegui carregar. Confira a internet e toque em Atualizar.</div>'; return; }
+  lista=d1.data||[];
+  atrasadas=(d2.data||[]).filter(e=>['agendado','em_rota'].includes(e.status));
+  document.getElementById('atualizado').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  render();
+}
+function mudarDia(n){ dia=somaDias(dia,n); modoAtrasadas=false; carregar(true); }
+function irHoje(){ dia=hojeISO(); modoAtrasadas=false; carregar(true); }
+function verAtrasadas(v){ modoAtrasadas=v; render(); }
+
+// ─── tela ───
+const ORDEM_PERIODO={'Manhã':0,'Manha':0,'Tarde':1,'Noite':2};
+function rotuloEtapa(e){
+  if(e.tipo!=='posvenda') return 'Entrega';
+  return e.etapa==='retirada'?'Retirada (pós-venda)':e.etapa==='devolucao'?'Devolução ao cliente (pós-venda)':'Entrega (pós-venda)';
+}
+function textoForma(pg, parc, band){
+  if(!pg) return '';
+  let t=pg;
+  if(FORMAS_PARC.includes(pg) && parc && String(parc)!=='1') t+=' em '+parc+'x';
+  if(band) t+=' ('+({mastercard:'Mastercard',visa:'Visa',elo:'Elo',amex:'Amex'}[band]||band)+')';
+  return t;
+}
+function blocoPagamento(e){
+  if(e.tipo==='posvenda' || !e.venda_id) return '';
+  const total=Number(e.total)||0, v2=Number(e.valor2)||0, v1=total-v2;
+  let h;
+  if(e.recebido==='sim' && !(e.status==='entregue' && e.alteracao)){
+    h='<div class="pag pago"><b>✔ Já está pago</b> <small>('+R$(total)+')</small></div>';
+  } else {
+    const bol=e.pgto==='Boleto'||e.pgto2==='Boleto';
+    h='<div class="pag'+(bol?' bol':'')+'"><div class="val">'+R$(total)+'</div>'
+      +'<div>'+esc(textoForma(e.pgto,e.parcelas,e.bandeira))+(v2>0?' · '+R$(v1):'')+'</div>'
+      +(v2>0?'<div>'+esc(textoForma(e.pgto2,e.parcelas2,e.bandeira2))+' · '+R$(v2)+'</div>':'')
+      +(bol?'<div class="alt">🧾 Boleto: '+((e.boletos||[]).length)+' boleto(s) combinado(s) com o escritório.'+(e.boleto_aut==='pendente'?' Ainda aguardando autorização.':'')+'</div>':'')
+      +(e.recebido==='sim'?'<div><b>✔ Recebido</b></div>':'')
+      +'</div>';
+  }
+  if(e.alteracao && e.alteracao.de){
+    const d=e.alteracao.de;
+    h+='<div class="alt" style="margin-top:6px;font-size:12px;color:#92400E;font-weight:700">⚠ O pagamento foi alterado na entrega (combinado: '+esc(textoForma(d.pgto,d.parcelas,d.bandeira))+(d.pgto2?' + '+esc(d.pgto2):'')+')</div>';
+  }
+  return h;
+}
+function cartao(e){
+  const st=e.status;
+  const cls=st==='entregue'?'s-ok':st==='em_rota'?'s-rota':st==='reagendado'?'s-re':'s-ag';
+  const chip=st==='entregue'?['c-ok','✔ Entregue']:st==='em_rota'?['c-rota','🚚 Em rota']:st==='reagendado'?['c-re','Reagendada']:['c-ag','Agendada'];
+  const tel=String(e.tel||'').replace(/\D/g,'');
+  const wa=tel?('55'+tel.replace(/^55/,'')):'';
+  const posv=e.tipo==='posvenda';
+  const aberto=['agendado','em_rota','reagendado'].includes(st);
+  let acoes='';
+  if(aberto){
+    const rotulo=posv?(e.etapa==='retirada'?'✔ Retirada feita':e.etapa==='devolucao'?'✔ Devolvida ao cliente':'✔ Entregue'):'✔ Entregue';
+    acoes='<div class="acoes">'
+      +(st!=='em_rota'?'<button class="b-rota" onclick="emRota('+e.entrega_id+')">🚚 Saí para entrega</button>':'')
+      +'<button class="b-ok" onclick="abrirEntregue('+e.entrega_id+')">'+rotulo+'</button>'
+      +'<button class="b-nao" onclick="abrirNaoEntregue('+e.entrega_id+')">✖ Não entregue</button>'
+      +(!posv&&e.venda_id?'<button class="b-can" onclick="abrirCancelada('+e.entrega_id+')">🚫 Venda cancelada</button>':'')
+      +(st==='em_rota'?'<button class="b-vol" onclick="voltar('+e.entrega_id+')">↩ Voltar</button>':'')
+      +'</div>';
+  } else if(st==='entregue'){
+    acoes='<div class="feito">✔ Entregue'+(e.entregue_em?' em '+fmtData(e.entregue_em):'')+'</div>';
+  }
+  return '<div class="card '+cls+'">'
+    +'<div class="topo"><div><b>'+esc(e.cliente)+'</b>'+(posv?'<span class="tag">'+esc(rotuloEtapa(e))+'</span>':'')
+    +'<div style="font-size:12.5px;color:var(--sub);margin-top:2px">'+esc(e.periodo||'')+(modoAtrasadas?' · '+fmtData(e.data_entrega):'')+(e.venda_id?' · venda #'+e.venda_id:'')+'</div></div>'
+    +'<span class="chip '+chip[0]+'">'+chip[1]+'</span></div>'
+    +(e.end?'<div class="linha">📍 '+esc(e.end)+'</div>':'')
+    +'<div class="contato">'
+      +(e.end?'<a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(e.end)+'" target="_blank" rel="noopener">🗺️ Abrir no mapa</a>':'')
+      +(tel?'<a href="tel:'+esc(tel)+'">📞 Ligar</a><a href="https://wa.me/'+esc(wa)+'" target="_blank" rel="noopener">💬 WhatsApp</a>':'')
+    +'</div>'
+    +(e.itens?'<div class="linha">📦 '+esc(e.itens)+'</div>':'')
+    +(e.obs?'<div class="obs">'+esc(e.obs)+'</div>':'')
+    +(st==='reagendado'&&e.motivo?'<div class="linha"><small>Não entregue: '+esc(e.motivo)+'</small></div>':'')
+    +blocoPagamento(e)
+    +acoes
+    +'</div>';
+}
+function render(){
+  document.getElementById('rot-dia').textContent=modoAtrasadas?'Atrasadas':(dia===hojeISO()?'Hoje · ':'')+fmtData(dia);
+  const aa=document.getElementById('atrasadas');
+  if(modoAtrasadas){ aa.innerHTML='<div class="aviso-atraso" style="background:#DBEAFE;border-color:#93C5FD;color:#1E40AF"><span>Mostrando as entregas atrasadas.</span><button style="background:#1E40AF" onclick="verAtrasadas(false)">Voltar ao dia</button></div>'; }
+  else if(atrasadas.length){ aa.innerHTML='<div class="aviso-atraso"><span>⚠ '+atrasadas.length+' entrega(s) de dias anteriores sem baixa</span><button onclick="verAtrasadas(true)">Ver</button></div>'; }
+  else aa.innerHTML='';
+  const base=modoAtrasadas?atrasadas:lista;
+  const ordenada=base.slice().sort((a,b)=>String(a.data_entrega).localeCompare(String(b.data_entrega))||((ORDEM_PERIODO[a.periodo]??9)-(ORDEM_PERIODO[b.periodo]??9))||a.entrega_id-b.entrega_id);
+  const nAbertas=ordenada.filter(e=>['agendado','em_rota','reagendado'].includes(e.status)).length;
+  const nOk=ordenada.filter(e=>e.status==='entregue').length;
+  document.getElementById('resumo').innerHTML='<span>🚚 '+nAbertas+' para fazer</span><span>✔ '+nOk+' entregue(s)</span><span>'+ordenada.length+' no total</span>';
+  const corpo=document.getElementById('corpo');
+  if(!ordenada.length){ corpo.innerHTML='<div class="vazio">'+(modoAtrasadas?'Nenhuma entrega atrasada.':'Nenhuma entrega neste dia.')+'</div>'; return; }
+  // abertas primeiro, entregues no fim
+  const abertas=ordenada.filter(e=>e.status!=='entregue'), feitas=ordenada.filter(e=>e.status==='entregue');
+  corpo.innerHTML=abertas.map(cartao).join('')+(feitas.length?'<div class="sec">Já entregues</div>'+feitas.map(cartao).join(''):'');
+}
+function achar(id){ return lista.concat(atrasadas).find(e=>e.entrega_id===id); }
+
+// ─── janela de baixo ───
+function abrirFolha(html){ document.getElementById('fol').innerHTML=html; document.getElementById('ov').classList.add('abre'); }
+function fecharFolha(){ document.getElementById('ov').classList.remove('abre'); }
+async function acao(id, a, dados){
+  const {data,error}=await sb.rpc('entregador_acao',{p_entrega_id:id,p_acao:a,p_dados:dados||{}});
+  if(error) return {erro:(error.message||'Não consegui salvar. Tente de novo.')};
+  return {ok:data};
+}
+async function emRota(id){
+  const r=await acao(id,'em_rota'); if(r.erro){ toast(r.erro); return; }
+  toast('Boa entrega! Marcado como em rota.'); carregar(false);
+}
+async function voltar(id){
+  const r=await acao(id,'voltar'); if(r.erro){ toast(r.erro); return; }
+  carregar(false);
+}
+
+// ── não entregue
+function abrirNaoEntregue(id){
+  const e=achar(id); if(!e) return;
+  abrirFolha('<h2>Não entregue</h2><div class="sub">'+esc(e.cliente)+' — por quê não deu para entregar?</div>'
+    +'<div class="erro" id="f-erro"></div>'
+    +['Cliente ausente','Cliente pediu outro dia','Endereço não encontrado','Outro motivo'].map((m,i)=>'<label class="opc"><input type="radio" name="mot" value="'+m+'"'+(i===0?' checked':'')+' onchange="document.getElementById(\'mot-outro\').style.display=this.value===\'Outro motivo\'?\'block\':\'none\'"> '+m+'</label>').join('')
+    +'<div class="fi" id="mot-outro" style="display:none"><label>Escreva o motivo</label><input id="mot-txt" maxlength="100"></div>'
+    +'<button class="bt" style="background:#EA580C" id="f-ok" onclick="confirmarNaoEntregue('+id+')">Confirmar: não entregue</button>'
+    +'<button class="bt sec2" onclick="fecharFolha()">Voltar</button>');
+}
+async function confirmarNaoEntregue(id){
+  let m=(document.querySelector('input[name=mot]:checked')||{}).value||'';
+  if(m==='Outro motivo') m=(document.getElementById('mot-txt').value||'').trim();
+  const er=document.getElementById('f-erro');
+  if(m.length<3){ er.textContent='Escreva o motivo.'; er.style.display='block'; return; }
+  const b=document.getElementById('f-ok'); b.disabled=true;
+  const r=await acao(id,'nao_entregue',{motivo:m});
+  if(r.erro){ er.textContent=r.erro; er.style.display='block'; b.disabled=false; return; }
+  fecharFolha(); toast('Anotado. O escritório vai reagendar.'); carregar(false);
+}
+
+// ── venda cancelada
+function abrirCancelada(id){
+  const e=achar(id); if(!e) return;
+  abrirFolha('<h2>Venda cancelada</h2><div class="sub">'+esc(e.cliente)+' — o cliente cancelou a compra na hora.</div>'
+    +'<div class="erro" id="f-erro"></div>'
+    +(e.recebido==='sim'?'<div class="obs" style="margin-bottom:12px">Este pedido já estava pago. O escritório vai combinar a devolução com o cliente.</div>':'')
+    +'<div class="obs" style="margin-bottom:12px;background:#FEE2E2;border-color:#FECACA;color:#991B1B">A venda será cancelada e não dá para desfazer por aqui.</div>'
+    +'<div class="fi"><label>Motivo (opcional)</label><input id="can-mot" maxlength="100" placeholder="Ex.: cliente desistiu"></div>'
+    +'<button class="bt perigo" id="f-ok" onclick="confirmarCancelada('+id+')">Sim, cancelar a venda</button>'
+    +'<button class="bt sec2" onclick="fecharFolha()">Voltar</button>');
+}
+async function confirmarCancelada(id){
+  const b=document.getElementById('f-ok'); b.disabled=true;
+  const r=await acao(id,'cancelada',{motivo:(document.getElementById('can-mot').value||'').trim()});
+  if(r.erro){ const er=document.getElementById('f-erro'); er.textContent=r.erro; er.style.display='block'; b.disabled=false; return; }
+  fecharFolha(); toast('Venda cancelada. O escritório foi avisado.'); carregar(false);
+}
+
+// ── entregue + pagamento
+let pg=null;
+function abrirEntregue(id){
+  const e=achar(id); if(!e) return;
+  const posv=e.tipo==='posvenda'||!e.venda_id;
+  const hoje=hojeISO();
+  const aviso=(e.data_entrega>hoje)?'<div class="obs" style="margin-bottom:12px">Esta entrega está marcada para '+fmtData(e.data_entrega)+', não para hoje.</div>':'';
+  if(posv || e.recebido==='sim'){
+    const rotulo=posv?rotuloEtapa(e):'Entrega';
+    abrirFolha('<h2>Confirmar</h2><div class="sub">'+esc(e.cliente)+' — '+esc(rotulo)+'</div>'+aviso
+      +'<div class="erro" id="f-erro"></div>'
+      +(e.recebido==='sim'&&!posv?'<div class="pag pago" style="margin-bottom:12px"><b>✔ Já está pago.</b> Não precisa cobrar nada.</div>':'')
+      +'<button class="bt" id="f-ok" onclick="confirmarEntregue('+id+',false)">✔ Confirmar</button><button class="bt sec2" onclick="fecharFolha()">Voltar</button>');
+    return;
+  }
+  const total=Number(e.total)||0, v2=Number(e.valor2)||0;
+  const formas=['Dinheiro','PIX','Pix Maquininha','Cartão Débito','Cartão Crédito','Link de Pagamento'];
+  [e.pgto,e.pgto2].forEach(f=>{ if(f && !formas.includes(f) && ['Boleto','Parcelado'].includes(f)) formas.push(f); });
+  pg={id,total,formas,
+    f1:e.pgto||'Dinheiro', b1:e.bandeira||'', p1:(e.parcelas&&String(e.parcelas))||'1',
+    dividir:v2>0, f2:e.pgto2||'Dinheiro', b2:e.bandeira2||'', p2:(e.parcelas2&&String(e.parcelas2))||'1', v2:v2>0?String(v2):'',
+    combinado:textoForma(e.pgto,e.parcelas,e.bandeira)+(v2>0?' + '+textoForma(e.pgto2,e.parcelas2,e.bandeira2):'')};
+  if(!formas.includes(pg.f1)) pg.f1='Dinheiro';
+  desenharPagamento(aviso);
+}
+function selForma(nome,atual){ return '<select id="'+nome+'" onchange="mudouPg(\''+nome+'\')">'+pg.formas.map(f=>'<option'+(f===atual?' selected':'')+'>'+f+'</option>').join('')+'</select>'; }
+function selParc(nome,atual){ return '<select id="'+nome+'" onchange="mudouPg(\''+nome+'\')">'+Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'"'+(String(i+1)===String(atual)?' selected':'')+'>'+(i+1)+'x</option>').join('')+'</select>'; }
+function selBand(nome,atual,debito){
+  const l=[['mastercard','Mastercard'],['visa','Visa'],['elo','Elo']]; if(!debito) l.push(['amex','Amex']);
+  return '<select id="'+nome+'" onchange="mudouPg(\''+nome+'\')"><option value="">Selecione...</option>'+l.map(([v,t])=>'<option value="'+v+'"'+(v===atual?' selected':'')+'>'+t+'</option>').join('')+'</select>';
+}
+function blocoForma(n, f, b, p){
+  const ehCartao=FORMAS_CARTAO.includes(f), ehParc=FORMAS_PARC.includes(f);
+  return '<div class="fi"><label>Forma de pagamento</label>'+selForma('pg-f'+n,f)+'</div>'
+    +(ehCartao?'<div class="fi"><label>Bandeira do cartão</label>'+selBand('pg-b'+n,b,f==='Cartão Débito')+'</div>':'')
+    +(ehParc?'<div class="fi"><label>Parcelas</label>'+selParc('pg-p'+n,p)+'</div>':'');
+}
+function desenharPagamento(aviso){
+  const v2=Number(String(pg.v2).replace(',','.'))||0;
+  const resta=pg.total-(pg.dividir?v2:0);
+  abrirFolha('<h2>Entrega e pagamento</h2><div class="sub">Total a receber: <b>'+R$(pg.total)+'</b><br>Combinado: '+esc(pg.combinado)+'</div>'+(aviso||'')
+    +'<div class="erro" id="f-erro"></div>'
+    +'<div class="bloco">'+blocoForma(1,pg.f1,pg.b1,pg.p1)
+      +(pg.dividir?'<div style="font-size:12.5px;color:var(--sub)">Valor nesta forma: <b>'+R$(resta)+'</b></div>':'')+'</div>'
+    +'<label class="opc" style="margin-bottom:12px"><input type="checkbox" id="pg-div"'+(pg.dividir?' checked':'')+' onchange="mudouPg(\'pg-div\')"> O cliente vai pagar em duas formas</label>'
+    +(pg.dividir?'<div class="bloco b2"><div style="font-size:12px;font-weight:800;color:#166534;margin-bottom:8px">2ª forma de pagamento</div>'
+      +blocoForma(2,pg.f2,pg.b2,pg.p2)
+      +'<div class="fi"><label>Valor desta forma (R$)</label><input id="pg-v2" type="number" inputmode="decimal" min="0" step="0.01" value="'+esc(pg.v2)+'" oninput="mudouPg(\'pg-v2\')"></div></div>':'')
+    +'<button class="bt" id="f-ok" onclick="confirmarEntregue('+pg.id+',true)">✔ Entregue e pagamento recebido</button>'
+    +'<button class="bt sec2" onclick="fecharFolha()">Voltar</button>');
+}
+function mudouPg(campo){
+  const g=id=>{ const el=document.getElementById(id); return el?el.value:''; };
+  pg.f1=g('pg-f1')||pg.f1; pg.b1=document.getElementById('pg-b1')?g('pg-b1'):''; pg.p1=document.getElementById('pg-p1')?g('pg-p1'):'1';
+  pg.dividir=!!(document.getElementById('pg-div')&&document.getElementById('pg-div').checked);
+  if(pg.dividir){ pg.f2=g('pg-f2')||pg.f2; pg.b2=document.getElementById('pg-b2')?g('pg-b2'):''; pg.p2=document.getElementById('pg-p2')?g('pg-p2'):'1'; pg.v2=g('pg-v2'); }
+  if(pg.f1==='Cartão Débito'&&pg.b1==='amex') pg.b1='';
+  if(pg.dividir&&pg.f2==='Cartão Débito'&&pg.b2==='amex') pg.b2='';
+  // so redesenha quando muda a estrutura (forma, divisao); digitar o valor nao perde o foco
+  if(campo!=='pg-v2'){ desenharPagamento(''); }
+  else { const v2=Number(String(pg.v2).replace(',','.'))||0; const el=document.querySelector('#fol .bloco div[style*="Valor nesta forma"] b'); if(el) el.textContent=R$(pg.total-v2); }
+}
+async function confirmarEntregue(id, comPag){
+  const er=document.getElementById('f-erro'); er.style.display='none';
+  let dados={};
+  if(comPag){
+    const v2=pg.dividir?(Number(String(pg.v2).replace(',','.'))||0):0;
+    if(FORMAS_CARTAO.includes(pg.f1)&&!pg.b1){ er.textContent='Escolha a bandeira do cartão.'; er.style.display='block'; return; }
+    if(pg.dividir){
+      if(!(v2>0&&v2<pg.total)){ er.textContent='O valor da 2ª forma deve ser maior que zero e menor que '+R$(pg.total)+'.'; er.style.display='block'; return; }
+      if(FORMAS_CARTAO.includes(pg.f2)&&!pg.b2){ er.textContent='Escolha a bandeira do cartão da 2ª forma.'; er.style.display='block'; return; }
+      if(pg.f1==='Boleto'&&pg.f2==='Boleto'){ er.textContent='Boleto só em uma das formas.'; er.style.display='block'; return; }
+    }
+    dados={ pgto:pg.f1, bandeira:FORMAS_CARTAO.includes(pg.f1)?pg.b1:'', parcelas:FORMAS_PARC.includes(pg.f1)?pg.p1:'1',
+            taxa_pct:FORMAS_MAQ.includes(pg.f1)?taxaPct(pg.f1,pg.b1,pg.p1):0 };
+    if(pg.dividir){
+      Object.assign(dados,{ pgto2:pg.f2, valor2:v2, bandeira2:FORMAS_CARTAO.includes(pg.f2)?pg.b2:'', parcelas2:FORMAS_PARC.includes(pg.f2)?pg.p2:'1',
+            taxa_pct2:FORMAS_MAQ.includes(pg.f2)?taxaPct(pg.f2,pg.b2,pg.p2):0 });
+    }
+  }
+  const b=document.getElementById('f-ok'); b.disabled=true;
+  const r=await acao(id,'entregue',dados);
+  if(r.erro){ er.textContent=r.erro; er.style.display='block'; b.disabled=false; return; }
+  fecharFolha();
+  toast(r.ok&&r.ok.alterado?'Entrega registrada. O pagamento ficou diferente do combinado: o escritório foi avisado.':'Entrega registrada. Obrigado!');
+  carregar(false);
+}
+
+// ─── início ───
+(async ()=>{
+  const cfg=await fetch('/api/config').then(r=>r.json()).catch(()=>({supabaseAnon:''}));
+  sb=supabase.createClient(SU,cfg.supabaseAnon);
+  document.getElementById('pw').addEventListener('keydown',e=>{ if(e.key==='Enter') login(); });
+  const {data:{session}}=await sb.auth.getSession();
+  if(session){
+    const {data:p}=await sb.from('perfis').select('role,nome').eq('id',session.user.id).single();
+    if(p&&['entregador','master'].includes(p.role)) entrar(p); else await sb.auth.signOut();
+  }
+})();
+</script>
+</body>
+</html>

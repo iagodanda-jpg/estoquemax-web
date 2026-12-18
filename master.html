@@ -563,6 +563,7 @@
 
   <!-- VENDAS -->
   <div id="aba-vendas" class="aba">
+    <div class="avisos-entregador"></div>
     <div class="toolbar">
       <input id="busca-venda" oninput="renderVendas()" placeholder="Buscar por nº da venda, cliente ou produto...">
       <select id="filtro-venda-status" onchange="renderVendas()">
@@ -633,6 +634,7 @@
 
   <!-- ENTREGAS -->
   <div id="aba-entregas" class="aba">
+    <div class="avisos-entregador"></div>
     <div class="toolbar">
       <input id="busca-entrega" oninput="if(diaEntregas){diaEntregas='';renderCalendario();}renderEntregas()" placeholder="Buscar por nº da venda, cliente ou endereço...">
       <select id="filtro-entrega-status" onchange="renderEntregas()">
@@ -1526,7 +1528,7 @@
       <div id="acessos-lista" style="margin-bottom:16px"></div>
       <div style="border-top:1.5px solid var(--borda);padding-top:14px">
         <div style="font-weight:700;margin-bottom:10px">Novo acesso</div>
-        <div class="field"><label>Tipo de acesso</label><select id="acesso-tipo"><option value="administrativo">Administrativo (menu de Vendas completo)</option><option value="producao">Produção (gerente)</option><option value="consulta">Consulta (somente leitura)</option></select></div>
+        <div class="field"><label>Tipo de acesso</label><select id="acesso-tipo"><option value="administrativo">Administrativo (menu de Vendas completo)</option><option value="producao">Produção (gerente)</option><option value="entregador">Entregador (celular, página /entregador)</option><option value="consulta">Consulta (somente leitura)</option></select></div>
         <div class="field"><label>Nome da pessoa</label><input id="acesso-nome" placeholder="Ex: Maria (gerente)"></div>
         <div class="grid2">
           <div class="field"><label>Usuário (login)</label><input id="acesso-usuario" placeholder="Ex: maria" autocomplete="off"></div>
@@ -1650,7 +1652,7 @@ function vendaFromRow(r){
     status:r.status, data:fmtDataBR(r.data_venda), dataISO:r.data_venda||'',
     previsao:fmtDataBR(r.previsao_iso), previsaoISO:r.previsao_iso||'',
     obs:r.obs||'', criadoEm:r.criado_em||'', dataRecebimento:r.data_recebimento||'',
-    taxaEstimada:!!r.taxa_estimada, taxaEstimada2:!!r.taxa_estimada2, boletos:Array.isArray(r.boletos)?r.boletos:[], boletoAutorizacao:r.boleto_autorizacao||''
+    taxaEstimada:!!r.taxa_estimada, taxaEstimada2:!!r.taxa_estimada2, boletos:Array.isArray(r.boletos)?r.boletos:[], boletoAutorizacao:r.boleto_autorizacao||'', pgtoAlteracao:r.pgto_alteracao||null
   };
 }
 function vendaToRow(obj){
@@ -3967,6 +3969,16 @@ function boletoBadgeHTML(v){
   const dicas=Boletos.linhas(v.boletos||[]).join(' | ');
   return '<div title="'+escH(dicas)+'" style="font-size:10px;font-weight:700;color:'+cor+';margin-top:2px">🧾 '+(n?n+'x boleto':'boleto')+(txt?' · '+txt:'')+'</div>';
 }
+// pagamento diferente do combinado (feito pelo entregador na hora da entrega)
+function descPgtoAlt(o){
+  if(!o) return '';
+  const f=(p,pc,b)=>p?(p+(pc&&String(pc)!=='1'&&['Cartão Crédito','Parcelado','Link de Pagamento'].includes(p)?' '+pc+'x':'')+(b?' '+b:'')):'';
+  return f(o.pgto,o.parcelas,o.bandeira)+(o.pgto2?' + '+f(o.pgto2,o.parcelas2,o.bandeira2)+(o.valor2?' ('+fmtR(Number(o.valor2))+')':''):'');
+}
+function pgtoAltBadgeHTML(v){
+  const a=v.pgtoAlteracao; if(!a||!a.de) return '';
+  return '<div title="'+escH('Combinado: '+descPgtoAlt(a.de)+' | Na entrega: '+descPgtoAlt(a.para))+'" style="font-size:10px;font-weight:700;color:#B45309;margin-top:2px">⚠ pagamento alterado na entrega</div>';
+}
 function renderVendas(){
   const busca=(document.getElementById('busca-venda')?.value||'').toLowerCase();
   const filtroSt=document.getElementById('filtro-venda-status')?.value||'todos';
@@ -4039,7 +4051,7 @@ function renderVendas(){
     <td style="font-size:12px;color:var(--sub)">${fmtR(subtotal)}</td>
     <td style="font-size:12px">${descValor>0?`<span style="color:var(--vm)">-${fmtR(descValor)}</span>${v.descontoObs?`<div style="font-size:10px;color:var(--sub)">${v.descontoObs}</div>`:''}`:'-'}</td>
     <td><b style="color:var(--verde)">${fmtR(v.total)}</b></td>
-    <td style="font-size:12px;text-align:center">${v.pgto2?`<div>${v.pgto}${(v.taxaPct||0)>0?` (${v.taxaEstimada?'~':''}${v.taxaPct.toFixed(2).replace('.',',')}%)`:''}</div><div style="border-top:1px dashed var(--borda);margin-top:2px;padding-top:2px">${v.pgto2}${(v.taxaPct2||0)>0?` (${v.taxaPct2.toFixed(2).replace('.',',')}%)`:''}</div>`:(temTaxa ? `<div style="font-weight:700;color:#B91C1C">${v.taxaEstimada?'~':''}${(v.taxaPct).toFixed(2).replace('.',',')}%</div><div style="font-size:10px;color:var(--sub)">${v.pgto}${v.taxaEstimada?' · taxa estimada':''}</div>` : `<span style="color:var(--sub);font-size:11px">${v.pgto||'—'}</span>`)}${boletoBadgeHTML(v)}</td>
+    <td style="font-size:12px;text-align:center">${v.pgto2?`<div>${v.pgto}${(v.taxaPct||0)>0?` (${v.taxaEstimada?'~':''}${v.taxaPct.toFixed(2).replace('.',',')}%)`:''}</div><div style="border-top:1px dashed var(--borda);margin-top:2px;padding-top:2px">${v.pgto2}${(v.taxaPct2||0)>0?` (${v.taxaPct2.toFixed(2).replace('.',',')}%)`:''}</div>`:(temTaxa ? `<div style="font-weight:700;color:#B91C1C">${v.taxaEstimada?'~':''}${(v.taxaPct).toFixed(2).replace('.',',')}%</div><div style="font-size:10px;color:var(--sub)">${v.pgto}${v.taxaEstimada?' · taxa estimada':''}</div>` : `<span style="color:var(--sub);font-size:11px">${v.pgto||'—'}</span>`)}${boletoBadgeHTML(v)}${pgtoAltBadgeHTML(v)}</td>
     <td style="font-size:12px">${(temTaxa||v.pgto2) ? `<b style="color:#1A7A4A">${fmtR(v.valorLiquido||v.total)}</b><div style="font-size:10px;color:var(--sub)">-${fmtR((v.taxaValor||0)+(v.taxaValor2||0))}</div>` : `<span style="color:var(--sub);font-size:11px">—</span>`}</td>
     <td><select onchange="mudarPgtoRecebido(${v.id},this.value)" style="border:1.5px solid var(--borda);border-radius:6px;padding:4px 8px;font-size:12px;background:${v.pgtoRecebido==='sim'?'#DCFCE7':'#FEF9C3'}">
         <option value="nao"${v.pgtoRecebido!=='sim'?' selected':''}>Pendente</option><option value="sim"${v.pgtoRecebido==='sim'?' selected':''}>Recebido</option></select></td>
@@ -5901,6 +5913,70 @@ async function buscarSolicitacoes(avisar){
   atualizarAvisosAutorizacao();
   if(document.getElementById('aba-autorizacoes').classList.contains('ativo')) renderAutorizacoes();
 }
+// ─── AVISOS DO ENTREGADOR ───────────────────────────────────────────────────
+// o entregador marca em rota/entregue/nao entregue/cancelada pelo celular. Aqui o escritorio recebe o aviso do que precisa de atencao.
+let eventosEntrega=[], ultimoEventoId=0, vigiaEntregador=null, buscandoEventos=false;
+function nomeVendaEvento(ev){ const v=vendas.find(x=>x.id===ev.venda_id); return v?v.cliente:(ev.pos_venda_id?'pós-venda #'+ev.pos_venda_id:''); }
+function textoEvento(ev){
+  const d=ev.detalhe||{}, quem=ev.por_nome?escH(ev.por_nome):'entregador';
+  const quando=new Date(ev.criado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const cli='<b>'+escH(nomeVendaEvento(ev))+'</b>'+(ev.venda_id?' (venda #'+ev.venda_id+')':'');
+  if(ev.tipo==='nao_entregue') return ['#B45309','#FFFBEB','🚫 Não entregue: '+cli+' — '+escH(d.motivo||'')+'. A entrega ficou como <b>reagendada</b>: marque nova data.',quando,quem];
+  if(ev.tipo==='cancelada') return ['#B91C1C','#FEF2F2','❌ Venda cancelada na entrega: '+cli+(d.motivo?' — '+escH(d.motivo):'')+'. O estoque já voltou.'+(d.ja_recebido?' <b>O pagamento já estava recebido: combine a devolução com o cliente.</b>':''),quando,quem];
+  if(ev.tipo==='pagamento_alterado') return ['#B45309','#FFFBEB','💳 Pagamento diferente do combinado: '+cli+'<br>Combinado: '+escH(descPgtoAlt(d.de))+' → Na entrega: <b>'+escH(descPgtoAlt(d.para))+'</b>',quando,quem];
+  return null;
+}
+function renderAvisosEntregador(){
+  const itens=eventosEntrega.filter(e=>['nao_entregue','cancelada','pagamento_alterado'].includes(e.tipo)&&!e.visto);
+  const html=itens.length?'<div style="border:1.5px solid #FCD34D;background:#FFFBEB;border-radius:12px;padding:12px 14px;margin-bottom:14px">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px"><b style="font-size:13.5px">🚚 Avisos do entregador ('+itens.length+')</b>'
+    +'<button class="btn btn-sm btn-ghost" onclick="conferirEventosEntrega()">Conferi tudo</button></div>'
+    +itens.map(ev=>{ const t=textoEvento(ev); if(!t) return ''; return '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;border-top:1px solid #FDE68A;padding:7px 0;font-size:13px;color:'+t[0]+'"><div>'+t[2]+'<div style="font-size:11px;color:var(--sub)">'+t[3]+' · por '+t[4]+'</div></div><button class="btn btn-sm btn-ghost" style="white-space:nowrap" onclick="conferirEventosEntrega('+ev.id+')">Conferido</button></div>'; }).join('')
+    +'</div>':'';
+  document.querySelectorAll('.avisos-entregador').forEach(el=>{ el.innerHTML=html; });
+}
+async function conferirEventosEntrega(id){
+  let q=sb.from('entrega_eventos').update({visto:true});
+  q=id?q.eq('id',id):q.eq('visto',false);
+  const {error}=await q; if(error){ alert('Erro: '+error.message); return; }
+  eventosEntrega=eventosEntrega.map(e=>(!id||e.id===id)?{...e,visto:true}:e);
+  renderAvisosEntregador();
+}
+async function buscarEventosEntrega(){
+  if(modoConsulta||buscandoEventos) return; buscandoEventos=true;
+  try{
+    const [pend,novos]=await Promise.all([
+      sb.from('entrega_eventos').select('*').eq('visto',false).in('tipo',['nao_entregue','cancelada','pagamento_alterado']).order('criado_em',{ascending:false}).limit(100),
+      sb.from('entrega_eventos').select('*').gt('id',ultimoEventoId).order('id',{ascending:true}).limit(200)
+    ]);
+    if(pend.error||novos.error) return;
+    const primeira=ultimoEventoId===0;
+    const lista=novos.data||[];
+    if(lista.length) ultimoEventoId=Math.max(ultimoEventoId,...lista.map(e=>e.id));
+    // o que mudou desde a ultima olhada: atualiza as vendas/entregas na tela
+    if(!primeira && lista.length){
+      const vids=[...new Set(lista.map(e=>e.venda_id).filter(Boolean))];
+      for(const id of vids) await recarregarVendaDoBanco(id);
+      if(lista.some(e=>e.pos_venda_id)){
+        try{ const pv=await buscarTudo(()=>sb.from('pos_vendas').select('*',{count:'exact'}).order('criado_em',{ascending:false})); if(pv.data) posVendas=pv.data; }catch(e){}
+        const en=await sb.from('entregas').select('*').in('pos_venda_id',[...new Set(lista.map(e=>e.pos_venda_id).filter(Boolean))]);
+        if(!en.error&&en.data){ const ids=en.data.map(x=>x.id); entregas=entregas.filter(x=>!ids.includes(x.id)).concat(en.data.map(entregaFromRow)); }
+      }
+      const ab=id=>document.getElementById('aba-'+id)?.classList.contains('ativo');
+      if(ab('entregas')){ renderEntregas(); renderCalendario(); }
+      if(ab('vendas')) renderVendas();
+      if(ab('dashvendas')||ab('dashboard')) { try{ renderDash(); }catch(e){} }
+      if(ab('posvenda')&&typeof renderPosVendas==='function'){ try{ renderPosVendas(); }catch(e){} }
+    }
+    eventosEntrega=pend.data||[];
+    renderAvisosEntregador();
+  } finally { buscandoEventos=false; }
+}
+function iniciarVigiaEntregador(){
+  if(vigiaEntregador) return;
+  vigiaEntregador=setInterval(buscarEventosEntrega, 60000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) buscarEventosEntrega(); });
+}
 let vigiaSolicitacoes=null;
 function iniciarVigiaSolicitacoes(){
   if(vigiaSolicitacoes) return;
@@ -6110,7 +6186,7 @@ async function renderAcessos(){
     const out=await chamarAcessoConsulta({acao:'listar'});
     const lista=out.acessos||[];
     el.innerHTML=lista.length?lista.map(a=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border:1.5px solid var(--borda);border-radius:10px;padding:10px 12px;margin-bottom:8px">
-      <div><b>${a.nome||'—'}</b> <span class="badge ${a.role==='producao'?'badge-verde':a.role==='administrativo'?'badge-azul':''}" style="font-size:10.5px">${a.role==='producao'?'Produção':a.role==='administrativo'?'Administrativo':'Consulta'}</span><div style="font-size:12px;color:var(--sub)">Usuário: ${String(a.email||'').split('@')[0]}</div></div>
+      <div><b>${a.nome||'—'}</b> <span class="badge ${a.role==='producao'?'badge-verde':a.role==='administrativo'?'badge-azul':a.role==='entregador'?'badge-azul':''}" style="font-size:10.5px">${a.role==='producao'?'Produção':a.role==='administrativo'?'Administrativo':a.role==='entregador'?'Entregador':'Consulta'}</span><div style="font-size:12px;color:var(--sub)">Usuário: ${String(a.email||'').split('@')[0]}</div></div>
       <div style="display:flex;gap:6px"><button class="btn btn-sm btn-ghost" onclick="trocarSenhaConsulta('${a.id}')">Trocar senha</button><button class="btn btn-sm" style="background:none;border:1.5px solid var(--borda);color:var(--vm)" onclick="excluirAcessoConsulta('${a.id}')">Excluir</button></div>
     </div>`).join(''):'<div style="color:var(--sub);font-size:13px">Nenhum acesso criado ainda.</div>';
   } catch(e){ el.innerHTML=`<div style="color:var(--vm);font-size:13px">Erro: ${e.message}</div>`; }
@@ -6127,7 +6203,7 @@ async function criarAcessoConsulta(){
     ['acesso-nome','acesso-usuario','acesso-senha'].forEach(id=>{ document.getElementById(id).value=''; });
     await renderAcessos();
     const tp=document.getElementById('acesso-tipo').value;
-    alert('Acesso criado! A pessoa entra '+(tp==='producao'?'no endereço /producao':'na mesma página do Master')+' com o usuário "'+usuario.toLowerCase().replace(/[^a-z0-9]/g,'')+'" e a senha informada.');
+    alert('Acesso criado! A pessoa entra '+(tp==='producao'?'no endereço /producao':tp==='entregador'?'no endereço /entregador (pelo celular)':'na mesma página do Master')+' com o usuário "'+usuario.toLowerCase().replace(/[^a-z0-9]/g,'')+'" e a senha informada.');
   } catch(e){ alert('Erro: '+e.message); }
   btn.disabled=false;
 }
@@ -6199,7 +6275,7 @@ async function iniciarApp(){
   renderCalendario();
   atualizarAvisosPosVenda();
   if(modoConsulta) irAba('dashvendas');
-  else { if(modoAdmin) irAba('dashvendas'); await buscarSolicitacoes(); iniciarVigiaSolicitacoes(); }
+  else { if(modoAdmin) irAba('dashvendas'); await buscarSolicitacoes(); iniciarVigiaSolicitacoes(); await buscarEventosEntrega(); iniciarVigiaEntregador(); }
 }
 
 (async ()=>{

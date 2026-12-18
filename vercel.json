@@ -9,6 +9,7 @@
     { "src": "/api/acesso-consulta", "dest": "/api/acesso-consulta.js" },
     { "src": "/master", "dest": "/master.html", "headers": { "Cache-Control": "no-cache, must-revalidate" } },
     { "src": "/producao", "dest": "/producao.html", "headers": { "Cache-Control": "no-cache, must-revalidate" } },
+    { "src": "/entregador", "dest": "/entregador.html", "headers": { "Cache-Control": "no-cache, must-revalidate" } },
     { "src": "/vendedoras", "dest": "/vendedoras.html", "headers": { "Cache-Control": "no-cache, must-revalidate" } },
     { "src": "/", "dest": "/index.html", "headers": { "Cache-Control": "no-cache, must-revalidate" } }
   ]
