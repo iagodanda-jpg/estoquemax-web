@@ -1528,8 +1528,7 @@
       <div id="acessos-lista" style="margin-bottom:16px"></div>
       <div style="border-top:1.5px solid var(--borda);padding-top:14px">
         <div style="font-weight:700;margin-bottom:10px">Novo acesso</div>
-        <div class="field"><label>Tipo de acesso</label><select id="acesso-tipo" onchange="atualizarCampoEntregadorAcesso()"><option value="administrativo">Administrativo (menu de Vendas completo)</option><option value="producao">Produção (gerente)</option><option value="entregador">Entregador (celular, página /entregador)</option><option value="consulta">Consulta (somente leitura)</option></select></div>
-        <div class="field" id="acesso-ent-campo" style="display:none"><label>Qual entregador é esta pessoa?</label><select id="acesso-ent"></select><div style="font-size:11.5px;color:var(--sub);margin-top:4px">Ela só vai ver as entregas que você atribuir a este entregador (Entregas → selecione → "Entregador").</div></div>
+        <div class="field"><label>Tipo de acesso</label><select id="acesso-tipo"><option value="administrativo">Administrativo (menu de Vendas completo)</option><option value="producao">Produção (gerente)</option><option value="entregador">Entregador (celular, página /entregador)</option><option value="consulta">Consulta (somente leitura)</option></select></div>
         <div class="field"><label>Nome da pessoa</label><input id="acesso-nome" placeholder="Ex: Maria (gerente)"></div>
         <div class="grid2">
           <div class="field"><label>Usuário (login)</label><input id="acesso-usuario" placeholder="Ex: maria" autocomplete="off"></div>
@@ -3194,11 +3193,13 @@ function editarEntregadorModal(id){
   document.getElementById('ne-obs').value=e.obs||'';
 }
 async function excluirEntregadorModal(id){
-  if(!confirm('Excluir este entregador?')) return;
-  const {data:apagados, error}=await sb.from('entregadores').delete().eq('id',id).select('id');
-  if(error){ alert('Erro: '+error.message); return; }
-  if(!apagados || !apagados.length){ alert('Entregador não excluído: falta permissão no banco (RLS).'); return; }
-  entregadores=entregadores.filter(e=>e.id!==id); renderListaEntregadoresModal(); popularSelectEntregadores();
+  const e0=entregadores.find(e=>e.id===id); if(!e0) return;
+  const n=entregas.filter(e=>e.entregadorId===id).length;
+  if(e0.perfil_id){ alert('"'+e0.nome+'" tem um acesso de entregador (login). Para remover, exclua o acesso em "Acessos de usuários".'); return; }
+  if(!confirm('Excluir o entregador "'+e0.nome+'"?'+(n?'\n\n'+n+' entrega(s) estão atribuídas a ele e vão ficar SEM entregador (o histórico das entregas continua).':''))) return;
+  const err=await apagarCadastroEntregador(id);
+  if(err){ alert('Erro: '+err.message); return; }
+  renderListaEntregadoresModal(); popularSelectEntregadores(); renderEntregas();
 }
 function renderListaEntregadoresModal(){
   const el=document.getElementById('lista-entregadores-modal');
@@ -6178,7 +6179,6 @@ async function chamarAcessoConsulta(payload){
 }
 async function abrirModalAcessos(){
   document.getElementById('modal-acessos').classList.add('open');
-  atualizarCampoEntregadorAcesso();
   await renderAcessos();
 }
 async function renderAcessos(){
@@ -6187,32 +6187,31 @@ async function renderAcessos(){
   try{
     const out=await chamarAcessoConsulta({acao:'listar'});
     const lista=out.acessos||[];
+    if(lista.some(a=>a.role==='entregador'&&!entregadorDoPerfil(a.id))) await recarregarEntregadores();
     el.innerHTML=lista.length?lista.map(a=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border:1.5px solid var(--borda);border-radius:10px;padding:10px 12px;margin-bottom:8px">
       <div><b>${a.nome||'—'}</b> <span class="badge ${a.role==='producao'?'badge-verde':a.role==='administrativo'?'badge-azul':a.role==='entregador'?'badge-azul':''}" style="font-size:10.5px">${a.role==='producao'?'Produção':a.role==='administrativo'?'Administrativo':a.role==='entregador'?'Entregador':'Consulta'}</span><div style="font-size:12px;color:var(--sub)">Usuário: ${String(a.email||'').split('@')[0]}</div>${a.role==='entregador'?seletorVinculoEntregador(a.id):''}</div>
       <div style="display:flex;gap:6px"><button class="btn btn-sm btn-ghost" onclick="trocarSenhaConsulta('${a.id}')">Trocar senha</button><button class="btn btn-sm" style="background:none;border:1.5px solid var(--borda);color:var(--vm)" onclick="excluirAcessoConsulta('${a.id}')">Excluir</button></div>
     </div>`).join(''):'<div style="color:var(--sub);font-size:13px">Nenhum acesso criado ainda.</div>';
   } catch(e){ el.innerHTML=`<div style="color:var(--vm);font-size:13px">Erro: ${e.message}</div>`; }
 }
-// ─── vinculo login <-> cadastro de entregador (o entregador so ve o que for atribuido ao cadastro dele) ───
+// ─── cada login de entregador ganha sozinho um cadastro (e aparece na lista de atribuicao) ───
 function entregadorDoPerfil(perfilId){ return entregadores.find(e=>e.perfil_id===perfilId)||null; }
 function seletorVinculoEntregador(perfilId){
-  const atual=entregadorDoPerfil(perfilId);
-  const opts=entregadores.filter(e=>!e.perfil_id||e.perfil_id===perfilId).map(e=>'<option value="'+e.id+'"'+(atual&&atual.id===e.id?' selected':'')+'>'+escH(e.nome)+'</option>').join('');
-  return '<div style="font-size:12px;margin-top:4px;color:'+(atual?'var(--sub)':'#B91C1C')+'">Entregador: <select style="font-size:12px;padding:2px 4px" onchange="vincularEntregador(\''+perfilId+'\',this.value)"><option value="">'+(atual?'— desligar —':'⚠ escolha o entregador')+'</option>'+opts+'</select></div>';
+  const e=entregadorDoPerfil(perfilId);
+  return '<div style="font-size:12px;margin-top:4px;color:'+(e?'var(--sub)':'#B91C1C')+'">'+(e?'Aparece na lista de atribuição como: <b>'+escH(e.nome)+'</b>':'⚠ sem cadastro de entregador (recarregue a página)')+'</div>';
 }
-async function vincularEntregador(perfilId, entregadorId){
-  const antigo=entregadorDoPerfil(perfilId);
-  if(antigo){ const {error}=await sb.from('entregadores').update({perfil_id:null}).eq('id',antigo.id); if(error){ alert('Erro: '+error.message); return; } entregadores=entregadores.map(e=>e.id===antigo.id?{...e,perfil_id:null}:e); }
-  if(entregadorId){ const {error}=await sb.from('entregadores').update({perfil_id:perfilId}).eq('id',Number(entregadorId)); if(error){ alert('Erro: '+error.message); await renderAcessos(); return; } entregadores=entregadores.map(e=>e.id===Number(entregadorId)?{...e,perfil_id:perfilId}:e); }
-  await renderAcessos(); atualizarCampoEntregadorAcesso();
+async function recarregarEntregadores(){
+  const {data,error}=await sb.from('entregadores').select('*').order('nome');
+  if(!error&&data){ entregadores=data; popularSelectEntregadores(); renderEntregas(); }
 }
-function atualizarCampoEntregadorAcesso(){
-  const campo=document.getElementById('acesso-ent-campo'); if(!campo) return;
-  const ehEnt=document.getElementById('acesso-tipo').value==='entregador';
-  campo.style.display=ehEnt?'block':'none';
-  if(!ehEnt) return;
-  const livres=entregadores.filter(e=>!e.perfil_id);
-  document.getElementById('acesso-ent').innerHTML='<option value="__novo">➕ Novo entregador (usa o nome abaixo)</option>'+livres.map(e=>'<option value="'+e.id+'">'+escH(e.nome)+'</option>').join('');
+// apaga o cadastro; as entregas que estavam com ele ficam "sem entregador"
+async function apagarCadastroEntregador(id){
+  const u=await sb.from('entregas').update({entregador_id:null}).eq('entregador_id',id); if(u.error) return u.error;
+  const d=await sb.from('entregadores').delete().eq('id',id).select('id'); if(d.error) return d.error;
+  if(!d.data||!d.data.length) return {message:'falta permissão no banco (RLS).'};
+  entregas=entregas.map(e=>e.entregadorId===id?{...e,entregadorId:null}:e);
+  entregadores=entregadores.filter(e=>e.id!==id);
+  return null;
 }
 async function criarAcessoConsulta(){
   const nome=document.getElementById('acesso-nome').value.trim();
@@ -6223,22 +6222,12 @@ async function criarAcessoConsulta(){
   const btn=document.getElementById('btn-criar-acesso'); btn.disabled=true;
   try{
     const tipoNovo=document.getElementById('acesso-tipo').value;
-    const escolhaEnt=tipoNovo==='entregador'?document.getElementById('acesso-ent').value:'';
-    const novo=await chamarAcessoConsulta({acao:'criar',tipo:tipoNovo,username:usuario,password:senha,nome:nome||usuario});
-    if(tipoNovo==='entregador' && novo.id){
-      // liga o login ao cadastro do entregador (existente ou novo)
-      if(escolhaEnt && escolhaEnt!=='__novo'){
-        const {error}=await sb.from('entregadores').update({perfil_id:novo.id}).eq('id',Number(escolhaEnt));
-        if(!error) entregadores=entregadores.map(e=>e.id===Number(escolhaEnt)?{...e,perfil_id:novo.id}:e); else alert('Login criado, mas não consegui ligar ao entregador: '+error.message);
-      } else {
-        const {data,error}=await sb.from('entregadores').insert({nome:nome||usuario,ativo:true,perfil_id:novo.id}).select().single();
-        if(!error&&data){ entregadores.push(data); popularSelectEntregadores(); } else alert('Login criado, mas não consegui cadastrar o entregador: '+(error&&error.message));
-      }
-    }
+    await chamarAcessoConsulta({acao:'criar',tipo:tipoNovo,username:usuario,password:senha,nome:nome||usuario});
+    if(tipoNovo==='entregador') await recarregarEntregadores();
     ['acesso-nome','acesso-usuario','acesso-senha'].forEach(id=>{ document.getElementById(id).value=''; });
-    await renderAcessos(); atualizarCampoEntregadorAcesso();
+    await renderAcessos();
     const tp=document.getElementById('acesso-tipo').value;
-    alert('Acesso criado! A pessoa entra '+(tp==='producao'?'no endereço /producao':tp==='entregador'?'no endereço /entregador (pelo celular)':'na mesma página do Master')+' com o usuário "'+usuario.toLowerCase().replace(/[^a-z0-9]/g,'')+'" e a senha informada.'+(tp==='entregador'?' Ele só vai ver as entregas que você atribuir a ele (em Entregas: selecione e escolha o entregador).':''));
+    alert('Acesso criado! A pessoa entra '+(tp==='producao'?'no endereço /producao':tp==='entregador'?'no endereço /entregador (pelo celular)':'na mesma página do Master')+' com o usuário "'+usuario.toLowerCase().replace(/[^a-z0-9]/g,'')+'" e a senha informada.'+(tp==='entregador'?' Ele só vai ver as entregas que você atribuir a ele (em Entregas: selecione as entregas e escolha o nome dele na lista "Entregador").':''));
   } catch(e){ alert('Erro: '+e.message); }
   btn.disabled=false;
 }
@@ -6251,7 +6240,7 @@ async function trocarSenhaConsulta(id){
 }
 async function excluirAcessoConsulta(id){
   if(!confirm('Excluir este acesso? A pessoa não conseguirá mais entrar.')) return;
-  try{ await chamarAcessoConsulta({acao:'excluir',id}); await renderAcessos(); }
+  try{ const cad=entregadorDoPerfil(id); await chamarAcessoConsulta({acao:'excluir',id}); if(cad) await apagarCadastroEntregador(cad.id); await renderAcessos(); }
   catch(e){ alert('Erro: '+e.message); }
 }
 
