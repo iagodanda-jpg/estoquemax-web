@@ -183,7 +183,7 @@
           <div class="fi" style="margin-bottom:0"><label>Cidade</label><input id="vcid" placeholder="Cidade"></div>
           <div class="fi" style="margin-bottom:0"><label>UF</label><input id="vuf" placeholder="UF" maxlength="2" style="text-transform:uppercase"></div>
         </div>
-        <div class="fi" style="margin-top:12px"><label>Previsão de Entrega</label><input id="vpr" type="date"></div>
+        <div class="fi" style="margin-top:12px"><label>Previsão de Entrega <span style="color:#B91C1C">*</span></label><input id="vpr" type="date" required></div>
         <button type="button" onclick="ir('cal')" style="background:transparent;border:1.5px dashed var(--azul);color:var(--azul);border-radius:8px;padding:9px 14px;cursor:pointer;margin-bottom:12px;font-weight:600;width:100%;font-size:13px">Ver calendário de entregas</button>
         <div class="fi"><label>Obs</label><input id="vo" placeholder="Cor, tamanho..."></div>
 
@@ -1086,6 +1086,12 @@ async function reg(){
   const semCor=itemSemCor(it); if(semCor) return alert('Escolha a cor do produto "'+semCor.n+'".');
   const its=it.filter(i=>i.id).map(i=>({id:i.id,nome:nomeItemCor(i),qtd:i.q,preco:i.p,...(i.cor?{cor:i.cor}:{})}));
   if(!its.length) return alert('Adicione um produto');
+  // a data de entrega e obrigatoria: sem ela a entrega nao entra no calendario
+  const dataEnt=document.getElementById('vpr').value;
+  if(!dataEnt){ const cp=document.getElementById('vpr'); cp.style.borderColor='#B91C1C'; cp.focus(); try{ cp.scrollIntoView({block:'center'}); }catch(e){} return alert('Informe a PREVISÃO DE ENTREGA antes de registrar a venda.'); }
+  document.getElementById('vpr').style.borderColor='';
+  const hojeIso=new Date(); const hojeTxt=hojeIso.getFullYear()+'-'+String(hojeIso.getMonth()+1).padStart(2,'0')+'-'+String(hojeIso.getDate()).padStart(2,'0');
+  if(dataEnt<hojeTxt && !confirm('A data de entrega ('+new Date(dataEnt+'T12:00:00').toLocaleDateString('pt-BR')+') já passou. Está correta?')) return;
   const btn=document.getElementById('br'); btn.textContent='...'; btn.disabled=true;
   const subtotal=its.reduce((a,i)=>a+i.qtd*i.preco,0);
   const descRaw=Number(document.getElementById('vdesc').value||0);

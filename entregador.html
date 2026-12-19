@@ -88,6 +88,7 @@
 <div id="as" style="display:none">
   <div class="tp"><h1 id="titulo">Entregas</h1><button onclick="carregar(true)" id="btn-atual">↻ Atualizar</button><button onclick="logout()">Sair</button></div>
   <main>
+    <div id="quem" style="border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px;font-weight:700"></div>
     <div class="dia">
       <button onclick="mudarDia(-1)">◀</button>
       <div class="rot" id="rot-dia"></div>
@@ -153,6 +154,9 @@ async function login(){
 }
 function entrar(p){
   document.getElementById('titulo').textContent='Entregas'+(p&&p.nome?' · '+String(p.nome).split(' ')[0]:'');
+  const q=document.getElementById('quem');
+  if(p&&p.role==='master'){ q.style.background='#FEE2E2'; q.style.color='#991B1B'; q.textContent='👁 Você entrou como MASTER: está vendo TODAS as entregas (o entregador vê só as dele).'; }
+  else { q.style.background='#DCFCE7'; q.style.color='#166534'; q.textContent='✔ '+(p&&p.nome?p.nome:'Entregador')+' — só aparecem as entregas atribuídas a você'; }
   document.getElementById('ls').style.display='none';
   document.getElementById('as').style.display='block';
   dia=hojeISO();
@@ -172,6 +176,7 @@ async function carregar(manual){
     sb.rpc('entregador_lista',{p_ini:somaDias(hoje,-30),p_fim:somaDias(hoje,-1)})
   ]);
   carregando=false; btn.textContent='↻ Atualizar';
+  if(d1.error && (d1.status===401||d1.status===403||/jwt|permiss|expired|not authenticated/i.test(String(d1.error.message||'')))){ await sb.auth.signOut(); location.reload(); return; }
   if(d1.error){ if(manual||!lista.length) document.getElementById('corpo').innerHTML='<div class="vazio">Não consegui carregar. Confira a internet e toque em Atualizar.</div>'; return; }
   lista=d1.data||[];
   atrasadas=(d2.data||[]).filter(e=>['agendado','em_rota'].includes(e.status));
@@ -419,12 +424,12 @@ async function confirmarEntregue(id, comPag){
 // ─── início ───
 (async ()=>{
   const cfg=await fetch('/api/config').then(r=>r.json()).catch(()=>({supabaseAnon:''}));
-  sb=supabase.createClient(SU,cfg.supabaseAnon);
+  sb=supabase.createClient(SU,cfg.supabaseAnon,{auth:{storageKey:'estoquemax-entregador-auth'}});
   document.getElementById('pw').addEventListener('keydown',e=>{ if(e.key==='Enter') login(); });
   const {data:{session}}=await sb.auth.getSession();
   if(session){
     const {data:p}=await sb.from('perfis').select('role,nome').eq('id',session.user.id).single();
-    if(p&&['entregador','master'].includes(p.role)) entrar(p); else await sb.auth.signOut();
+    if(p&&p.role==='entregador') entrar(p); else await sb.auth.signOut();
   }
 })();
 </script>
